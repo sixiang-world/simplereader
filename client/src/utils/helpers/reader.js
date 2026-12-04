@@ -1,4 +1,5 @@
 import { readBookProgress, writeBookProgress, clearBookProgress, clearAllBookProgress } from "../../core/book-progress.js";
+import { parseSourcePosition, resolveSourcePosition } from "../../../../shared/core/text/source-position.js";
 /**
  * @fileoverview Reader helper functions for managing reading progress and navigation
  *
@@ -162,7 +163,7 @@ export function GetScrollPositions(toSetHistory = true, gotoPageClicked = false)
             setChapterTitleActive(CONFIG.VARS.FILE_CONTENT_CHUNKS.length - 1);
 
             // If the last line is visible, set the reading history to the last line
-            setHistory(CONFIG.VARS.BOOK_ID, CONFIG.VARS.FILE_CONTENT_CHUNKS.length - 1);
+            if (toSetHistory) setHistory(CONFIG.VARS.BOOK_ID, CONFIG.VARS.FILE_CONTENT_CHUNKS.length - 1);
         }
     }
 
@@ -171,8 +172,10 @@ export function GetScrollPositions(toSetHistory = true, gotoPageClicked = false)
 
     CONFIG.DOM_ELEMENT.PROGRESS_TITLE.innerText = CONFIG.VARS.BOOK_AND_AUTHOR.bookName;
     CONFIG.DOM_ELEMENT.PROGRESS_CONTENT.innerText = `${totalPercentage.toFixed(1).replace(".0", "")}%`;
-    setProgressText(CONFIG.VARS.BOOK_ID, `${totalPercentage.toFixed(1).replace(".0", "")}%`);
-    setIsBookFinished(CONFIG.VARS.BOOK_ID, isLastLineVisible);
+    if (toSetHistory) {
+        setProgressText(CONFIG.VARS.BOOK_ID, `${totalPercentage.toFixed(1).replace(".0", "")}%`);
+        setIsBookFinished(CONFIG.VARS.BOOK_ID, isLastLineVisible);
+    }
 
     // Update progress bar slider
     const progressBar = CONFIG.DOM_ELEMENT.PROGRESS_BAR;
@@ -546,7 +549,22 @@ export function unfreezeContent() {
  * @param {number} lineNumber - The current line number
  */
 export function setHistory(filename, lineNumber) {
-    if (Number.isSafeInteger(lineNumber) && lineNumber >= 0) writeBookProgress(filename, "line", lineNumber);
+    if (!filename || !Number.isSafeInteger(lineNumber) || lineNumber < 0) return;
+    writeBookProgress(filename, "line", lineNumber);
+    if (filename !== CONFIG.VARS.BOOK_ID || CONFIG.VARS.IS_EPUB) return;
+    const chunks = CONFIG.VARS.FILE_CONTENT_CHUNKS;
+    const position = chunks[lineNumber]?.sourcePosition ??
+        (lineNumber === chunks.length - 1 && lineNumber > 0 ? chunks.findLast(chunk => chunk?.sourcePosition)?.sourcePosition : null);
+    if (position) writeBookProgress(filename, "position", JSON.stringify(position));
+    else writeBookProgress(filename, "position", "");
+}
+
+export function getSourceHistory(bookId) {
+    try {
+        return parseSourcePosition(JSON.parse(readBookProgress(bookId, "position") || "null"));
+    } catch {
+        return null;
+    }
 }
 
 /**
@@ -614,12 +632,29 @@ export function removeHistory(filename) {
  * @param {boolean} setActive - Whether to set the chapter title active
  * @param {boolean} consoleLog - Whether to log retrieval to console
  */
-export async function getHistoryAndSetChapterTitleActive(gotoLineFunc, setActive = true, consoleLog = true) {
+export async function getHistoryAndSetChapterTitleActive(gotoLineFunc, setActive = true, consoleLog = true, signal) {
     const filename = CONFIG.VARS.BOOK_ID;
     const chunks = CONFIG.VARS.FILE_CONTENT_CHUNKS;
-    const line = await getHistory(filename, gotoLineFunc, consoleLog);
-    if (filename !== CONFIG.VARS.BOOK_ID || chunks !== CONFIG.VARS.FILE_CONTENT_CHUNKS) return;
-    CONFIG.VARS.HISTORY_LINE_NUMBER = line;
+    const isCurrent = () => !signal?.aborted && filename === CONFIG.VARS.BOOK_ID && chunks === CONFIG.VARS.FILE_CONTENT_CHUNKS;
+    const rawLine = readBookProgress(filename, "line");
+    const legacyLine = rawLine && /^[0-9]+$/.test(rawLine) ? Number(rawLine) : null;
+    const validLegacyLine = Number.isSafeInteger(legacyLine) && legacyLine >= 0 && legacyLine < chunks.length;
+    const rawPosition = readBookProgress(filename, "position");
+    const isTxt = !CONFIG.VARS.IS_EPUB;
+    const savedPosition = isTxt && rawLine !== "" ? getSourceHistory(filename) : null;
+    const match = savedPosition ? resolveSourcePosition(chunks, savedPosition) : null;
+    const line = match?.index ?? (validLegacyLine ? legacyLine : 0);
+    if (!isCurrent()) return;
+    if (consoleLog && (match || validLegacyLine)) console.log(`History of "${filename}" found! Line: ${line}`);
+    const moved = line > 0 && gotoLineFunc ? await gotoLineFunc(line, false, false) !== -1 : true;
+    if (!isCurrent()) return;
+    // Upgrade only a real old line that was successfully restored. Never replace
+    // an unresolved original anchor or revive a progress field the reader cleared.
+    if (isTxt && moved && rawPosition === null && validLegacyLine && chunks[line]?.sourcePosition &&
+        readBookProgress(filename, "line") === rawLine && readBookProgress(filename, "position") === null) {
+        writeBookProgress(filename, "position", JSON.stringify(chunks[line].sourcePosition));
+    }
+    CONFIG.VARS.HISTORY_LINE_NUMBER = moved ? line : 0;
     if (setActive && CONFIG.VARS.CURRENT_PAGE === 1 && CONFIG.VARS.HISTORY_LINE_NUMBER === 0 && getScrollY() === 0) {
         // if the first line is a header, it will show up in TOC
         await setChapterTitleActive(CONFIG.VARS.HISTORY_LINE_NUMBER);

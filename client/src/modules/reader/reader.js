@@ -215,7 +215,7 @@ export const reader = {
         // };
 
         tocContainer.addEventListener("mouseleave", () => {
-            GetScrollPositions();
+            GetScrollPositions(false);
         });
 
         const tocList = HyperList.create(tocContainer, tocConfig);
@@ -522,9 +522,10 @@ export const reader = {
      * Navigates to a specific page and handles scroll behavior
      * @param {number} page - The target page number
      * @param {string} scrollTo - Where to scroll after page change ('top' or 'bottom')
+     * @param {boolean} [saveHistory=true] - Save progress for explicit navigation, not restoration
      * @public
      */
-    gotoPage(page, scrollTo = "top") {
+    gotoPage(page, scrollTo = "top", saveHistory = true) {
         CONFIG.VARS.CURRENT_PAGE = isNaN(page)
             ? CONFIG.VARS.CURRENT_PAGE
             : Math.max(1, Math.min(page, CONFIG.VARS.TOTAL_PAGES));
@@ -539,7 +540,7 @@ export const reader = {
                 behavior: "instant",
             });
         }
-        GetScrollPositions(true, true);
+        GetScrollPositions(saveHistory, true);
     },
 
     /**
@@ -584,9 +585,10 @@ export const reader = {
      * @param {number} lineNumber - The target line number to navigate to
      * @param {boolean} isTitle - Whether the line is a title (affects scroll behavior)
      * @returns {number} 0 if successful, -1 if failed
+     * @param {boolean} [saveHistory=true] - Save progress for explicit navigation, not restoration
      * @public
      */
-    async gotoLine(lineNumber, isTitle = true) {
+    async gotoLine(lineNumber, isTitle = true, saveHistory = true) {
         const filename = CONFIG.VARS.BOOK_ID;
         const chunks = CONFIG.VARS.FILE_CONTENT_CHUNKS;
         const isCurrent = () => filename === CONFIG.VARS.BOOK_ID && chunks === CONFIG.VARS.FILE_CONTENT_CHUNKS;
@@ -596,7 +598,7 @@ export const reader = {
         const needToGoPage = pageForLine(lineNumber, CONFIG.VARS.PAGE_BREAKS, CONFIG.VARS.TOTAL_PAGES);
         // console.log("needToGoPage: ", needToGoPage);
         if (needToGoPage !== CONFIG.VARS.CURRENT_PAGE) {
-            this.gotoPage(needToGoPage, "top");
+            this.gotoPage(needToGoPage, "top", saveHistory);
         }
 
         if (isTitle) {
@@ -636,7 +638,7 @@ export const reader = {
 
         // Remember the line number in history
         if (!isCurrent()) return -1;
-        setHistory(filename, lineNumber);
+        if (saveHistory) setHistory(filename, lineNumber);
         return 0;
     },
 
@@ -727,11 +729,15 @@ export const reader = {
         if (!isNaN(lineNum)) {
             // Plain (non-async) executor: a gotoLine rejection now rejects
             // this promise instead of being silently swallowed.
+            const bookId = CONFIG.VARS.BOOK_ID;
+            const chunks = CONFIG.VARS.FILE_CONTENT_CHUNKS;
             await new Promise((resolve, reject) => {
-                this.gotoLine(lineNum).then(() => {
+                this.gotoLine(lineNum).then(result => {
                     // Wait for next frame to ensure DOM is updated
                     requestAnimationFrame(() => {
+                        if (result === -1 || bookId !== CONFIG.VARS.BOOK_ID || chunks !== CONFIG.VARS.FILE_CONTENT_CHUNKS) return resolve();
                         const line = CONFIG.DOM_ELEMENT.GET_LINE(lineNum);
+                        if (!line) return resolve();
                         const top = line.offsetTop;
                         const style = line.currentStyle || window.getComputedStyle(line);
                         const top_margin = parseFloat(style.marginTop);
@@ -1016,8 +1022,14 @@ export function initReader() {
             // Allow scroll events for the content container and TOC container
             if (isElementInContainer(target, [CONTENT_CONTAINER, TOC_CONTAINER])) {
                 if (isElementInContainer(target, CONTENT_CONTAINER)) {
-                    if (!CONFIG.VARS.INIT) {
-                        GetScrollPositions();
+                    if (!CONFIG.VARS.INIT && e.isTrusted) {
+                        const bookId = CONFIG.VARS.BOOK_ID;
+                        const chunks = CONFIG.VARS.FILE_CONTENT_CHUNKS;
+                        requestAnimationFrame(() => {
+                            if (bookId === CONFIG.VARS.BOOK_ID && chunks === CONFIG.VARS.FILE_CONTENT_CHUNKS) {
+                                GetScrollPositions();
+                            }
+                        });
                     }
                 }
                 return;

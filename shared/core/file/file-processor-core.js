@@ -10,6 +10,7 @@
  * @requires shared/utils/file-name
  */
 
+import { sourceSignature } from "../text/source-position.js";
 import { getTextDecoderClass } from "../../adapters/text-decoder.js";
 import { TextProcessorCore } from "../text/text-processor-core.js";
 import { PaginationCalculator } from "../text/pagination-calculator.js";
@@ -152,14 +153,18 @@ export class FileProcessorCore {
         const content = decoder.decode(new Uint8Array(buffer));
         // Logs use physical source lines, including indentation and empty
         // lines. Novel normalization must not rewrite stack traces/log data.
+        const sourceLines = [];
         const lines = logMode ? content.replace(/\r\n?/g, "\n").split("\n") : content
             .replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF\u00AD]/g, "")
             .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, "")
             .replace(/\r\n/g, "\n")
             .replace(/\r/g, "\n")
             .split("\n")
-            .filter(Boolean)
-            .filter((n) => n.trim() !== "");
+            .filter((line, index) => {
+                if (!line.trim()) return false;
+                sourceLines.push(index);
+                return true;
+            });
         const totalLines =
             lines.length + (extraContent?.titlePageLines?.length || 0) + (extraContent?.endPageLines?.length || 0);
         if (!isInitialChunk) {
@@ -236,6 +241,7 @@ export class FileProcessorCore {
         const footnoteAnchorCounters = {}; // { [markerCode]: number }
         for (let i = 0; i < lines.length - sliceLineOffset; i++) {
             const tempLine = logMode ? lines[i] : lines[i].trim();
+            const sourcePosition = { version: 1, kind: "txt", line: logMode ? i : sourceLines[i], signature: sourceSignature(tempLine) };
 
             /**
              * Log mode: skip title/footnote/optimize processing, store raw text
@@ -248,6 +254,7 @@ export class FileProcessorCore {
                     content: tempLine,
                     charCount: tempLine.length,
                     lineNumber: i + title_page_line_number_offset,
+                    sourcePosition,
                     elementType: "p",
                 });
                 if (i % 100 === 0 || i === totalLines - 1) {
@@ -293,15 +300,16 @@ export class FileProcessorCore {
              * Process the final HTML line for rendering
              */
             result.currentLineNumber++;
-            result.htmlLines.push(
-                TextProcessorCore.process(
+            result.htmlLines.push({
+                ...TextProcessorCore.process(
                     line,
                     i + title_page_line_number_offset,
                     false,
                     CONFIG?.VARS?.BOOK_AND_AUTHOR,
                     CONFIG?.VARS?.IS_EASTERN_LAN
-                )
-            );
+                ),
+                sourcePosition,
+            });
 
             /**
              * Report progress every 100 lines or when the last line is processed

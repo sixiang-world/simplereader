@@ -569,7 +569,7 @@ export class FileHandler {
             }
 
             // Retrieve reading history
-            await getHistoryAndSetChapterTitleActive(reader.gotoLine.bind(reader));
+            await getHistoryAndSetChapterTitleActive(reader.gotoLine.bind(reader), true, true, signal);
             signal?.throwIfAborted();
 
             // Complete initial processing
@@ -633,7 +633,7 @@ export class FileHandler {
             FileHandler.#mountCurrentBook();
 
             // Retrieve reading history
-            await getHistoryAndSetChapterTitleActive(reader.gotoLine.bind(reader));
+            await getHistoryAndSetChapterTitleActive(reader.gotoLine.bind(reader), true, true, signal);
             signal?.throwIfAborted();
 
             // Hide loading screen
@@ -835,7 +835,7 @@ export class FileHandler {
             // Retrieve reading history (skip if no titles to avoid hanging on tocRendered)
             if (convertResult.titles.length > 0) {
                 this.#logger.log("Retrieving reading history...");
-                await getHistoryAndSetChapterTitleActive(reader.gotoLine.bind(reader));
+                await getHistoryAndSetChapterTitleActive(reader.gotoLine.bind(reader), true, true, signal);
             signal?.throwIfAborted();
                 this.#logger.log("History retrieved");
             } else {

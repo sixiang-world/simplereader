@@ -15,6 +15,7 @@
     "shared/core/file/epub-dom.js",
     "shared/config/file-types.js",
     "shared/utils/file-name.js",
-    "shared/core/text/page-navigation.js"
+    "shared/core/text/page-navigation.js",
+    "shared/core/text/source-position.js"
   ]
 }

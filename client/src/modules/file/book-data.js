@@ -1,5 +1,6 @@
 // @ts-check
 export const BOOK_CACHE_VERSION = 3;
+export const TXT_POSITION_CACHE_VERSION = 1;
 
 /** Disk names are retained for compatibility with existing IndexedDB books. */
 const fields = {
@@ -19,10 +20,20 @@ const fields = {
 /** @param {Record<string, any>} state @param {Record<string, any>} extra */
 export function snapshotProcessedBook(state, extra = {}) {
     return { name: state.BOOK_ID || state.FILENAME, displayName: state.FILENAME, processed: true, book_contract_version: BOOK_CACHE_VERSION,
+        ...(!state.IS_EPUB && { txt_position_version: TXT_POSITION_CACHE_VERSION,
+            txt_position_has_source: state.FILE_CONTENT_CHUNKS?.some(chunk => chunk?.sourcePosition?.kind === "txt") ?? false }),
         is_eastern_lan: state.IS_EASTERN_LAN, encoding: state.ENCODING,
         bookAndAuthor: state.BOOK_AND_AUTHOR, title_page_line_number_offset: state.TITLE_PAGE_LINE_NUMBER_OFFSET,
         ...Object.fromEntries(Object.entries(fields).map(([disk, runtime]) => [disk, state[runtime]])), ...extra };
 }
+/** @param {Record<string, any>} book */
+export function hasTxtPositionCache(book) {
+    // An old release can replace derived chunks by spreading the old record,
+    // leaving the marker behind. Confirm that expected anchors survived.
+    return book.txt_position_version === TXT_POSITION_CACHE_VERSION &&
+        (book.txt_position_has_source === false || book.file_content_chunks.some(chunk => chunk?.sourcePosition?.kind === "txt"));
+}
+
 /** @param {Record<string, any>} book */
 export function isProcessedBookComplete(book) {
     if (!book?.processed || !Array.isArray(book.file_content_chunks) || !Array.isArray(book.all_titles)
