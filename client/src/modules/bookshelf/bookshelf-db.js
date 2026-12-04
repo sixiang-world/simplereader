@@ -273,6 +273,38 @@ export class BookshelfDB extends DBManager {
         return rows;
     }
 
+    listBackupBooks() {
+        return this.getAll([this.#objectStoreNames.bookfiles], {
+            useCursor: true,
+            transform: row => ({
+                name: row.name, backupId: row.backupId,
+                displayName: row.displayName ?? row.data?.name ?? row.name,
+                size: row.data?.size ?? row.data?.byteLength,
+            }),
+        });
+    }
+
+    async ensureBackupId(name) {
+        const candidate = crypto.randomUUID().replaceAll("-", "");
+        const assigned = await this.put({ name, backupId: candidate }, {
+            assignBackupId: true,
+            stores: { [this.#objectStoreNames.bookfiles]: record => record },
+        });
+        if (assigned) return candidate;
+        return (await this.getOriginalBook(name))?.backupId;
+    }
+
+    getOriginalBook(bookId) {
+        return this.get([this.#objectStoreNames.bookfiles], bookId);
+    }
+
+    restoreOriginalBook(row) {
+        return this.put(row, {
+            insertBackup: true,
+            stores: { [this.#objectStoreNames.bookfiles]: record => record },
+        });
+    }
+
     async getAllBooks() {
         if (!(await this.init())) {
             throw new Error("Init local db error!");

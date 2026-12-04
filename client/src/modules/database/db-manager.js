@@ -508,6 +508,8 @@ export class DBManager {
             }));
             const results = await this.#execInWorker("putMany", {
                 records,
+                assignBackupId: options.assignBackupId ?? false,
+                insertBackup: options.insertBackup ?? false,
                 chunkSize: DBManager.CHUNK_SIZE,
                 chunkThreshold: DBManager.CHUNK_THRESHOLD,
                 allowPartialSuccess: options.allowPartialSuccess ?? false,

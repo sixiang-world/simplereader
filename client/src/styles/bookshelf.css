@@ -599,3 +599,27 @@
     color: var(--fontInfoColor) !important;
     margin: 0 30px !important;
 }
+.library-backup-dialog {
+    max-width: min(34rem, 90vw);
+    color: var(--fontColor);
+    background: var(--bgColor);
+    border: 1px solid var(--borderColor);
+    padding: 1rem;
+    overflow-wrap: anywhere;
+}
+
+.library-backup-dialog > :is(button, a) + :is(button, a) {
+    margin-inline-start: 0.75rem;
+}
+#library-backup-controls {
+    position: absolute;
+    inset: auto 0 1rem;
+    z-index: 2001;
+    text-align: center;
+    pointer-events: none;
+}
+
+#library-backup-controls > button {
+    margin: 0.25rem;
+    pointer-events: auto;
+}

@@ -50,7 +50,7 @@ export function guardedEpubArchive(zip, limits, signal) {
             const entry = zip.file(path);
             if (!entry) return null;
             return {
-                async async(type) {
+                async async(type, maxBytes = limits.maxEntryBytes) {
                     checkEpubAbort(signal);
                     const countTotal = !readEntries.has(path);
                     const bytes = await new Promise((resolve, reject) => {
@@ -75,7 +75,7 @@ export function guardedEpubArchive(zip, limits, signal) {
                         stream.on("data", chunk => {
                             if (settled) return;
                             size += chunk.byteLength;
-                            if (size > limits.maxEntryBytes || (countTotal && total + size > limits.maxTotalBytes)) {
+                            if (size > Math.min(maxBytes, limits.maxEntryBytes) || (countTotal && total + size > limits.maxTotalBytes)) {
                                 fail(epubLimit(`decompressed resource exceeds budget: ${path}`));
                                 return;
                             }
@@ -92,6 +92,7 @@ export function guardedEpubArchive(zip, limits, signal) {
                         }).resume();
                     });
                     checkEpubAbort(signal);
+                    if (type === "bytes") return bytes;
                     if (type === "text") return new TextDecoder().decode(bytes);
                     if (type === "base64") {
                         const parts = [];

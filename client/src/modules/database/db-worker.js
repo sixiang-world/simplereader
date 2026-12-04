@@ -21,12 +21,22 @@ self.onmessage = async ({ data: message }) => {
                     const save = (rows) => runTransaction(db, rows.map((row) => row.storeName), "readwrite", async (tx) => {
                         // Read existing references before replacing them. Old chunks and
                         // their replacements commit together, including smaller rewrites.
-                        await Promise.all(rows.map(async ({ storeName, data: record }) => {
+                        return Promise.all(rows.map(async ({ storeName, data: record }) => {
                             const store = tx.objectStore(storeName);
                             const key = record[store.keyPath];
                             const previous = await wrapRequest(store.get(key));
+                            if (data.assignBackupId) {
+                                if (!previous) throw new Error("Book removed during backup");
+                                if (previous.backupId) return false;
+                                await wrapRequest(store.put({ ...previous, backupId: record.backupId }));
+                                return true;
+                            }
+                            if (data.insertBackup && previous) {
+                                if (previous.backupDigest === record.backupDigest) return false;
+                                throw new Error("Library backup identifier already exists");
+                            }
                             await deleteRecordChunks(store, key, previous);
-                            const next = { ...record };
+                            const next = { ...(previous?.backupId && { backupId: previous.backupId }), ...record };
                             for (const [field, value] of Object.entries(next)) {
                                 if (Array.isArray(value) && !isChunkRefs(value) && value.length) {
                                     const size = calculateSize(value);
@@ -37,8 +47,8 @@ self.onmessage = async ({ data: message }) => {
                                 }
                             }
                             await wrapRequest(store.put(next));
+                            return true;
                         }));
-                        return rows.map(() => true);
                     });
                     result = data.allowPartialSuccess
                         ? await Promise.all(records.map((row) => save([row]).then(() => true, () => false)))

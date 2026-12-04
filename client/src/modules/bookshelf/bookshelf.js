@@ -38,6 +38,8 @@ import { isVariableDefined, getSizePrecise, removeFileExtension, convertUTCTimes
 import { showLoadingScreen, hideLoadingScreen, resetUI, resetVars, delegateScroll } from "../../utils/helpers/ui.js";
 import { setBookLastReadTimestamp, getBookLastReadTimestamp } from "../../utils/helpers/bookshelf.js";
 import { getProgressText, removeHistory, getIsBookFinished } from "../../utils/helpers/reader.js";
+import { seedRestoredBookProgress } from "../../core/book-progress.js";
+import { installBackupControls } from "./library-backup-ui.js";
 import { BookshelfDB } from "./bookshelf-db.js";
 export { BookshelfDB };
 
@@ -141,6 +143,7 @@ export const bookshelf = {
                     fetchedBook?.is_epub &&
                     fetchedBook?.epubConverterVersion !== CONFIG.CONST_FILE.EPUB_CONVERTER_VERSION;
                 if (book) {
+                    if (!CONFIG.CONST_CONFIG.ANONYMOUS_MODE) seedRestoredBookProgress(fname, fetchedBook.restoredProgress);
                     if (book instanceof File) {
                         book[this._CACHE_FLAG_] = true;
                         associateBookFile(book, fname);
@@ -1433,6 +1436,12 @@ export const bookshelf = {
                 })
                 .appendTo(CONFIG.DOM_ELEMENT.DROPZONE);
 
+            const backupControls = document.getElementById("library-backup-controls");
+            if (backupControls) {
+                backupControls.hidden = false;
+                this.backupControlsCleanup = installBackupControls(backupControls, this.db, () => this.refreshBookList(true));
+            }
+
             function defineScrollBtns() {
                 const $booklist = $(".booklist");
                 const list = $booklist[0];
@@ -1600,6 +1609,12 @@ export const bookshelf = {
             $(".bookshelf").remove();
             this.db?.dispose();
             this.db = null;
+            this.backupControlsCleanup?.();
+            const backupControls = document.getElementById("library-backup-controls");
+            if (backupControls) {
+                backupControls.hidden = true;
+                backupControls.replaceChildren();
+            }
             this.enabled = false;
             console.log("Module <Bookshelf> disabled.");
         }
