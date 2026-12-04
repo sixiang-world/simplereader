@@ -50,15 +50,17 @@ export function guardedEpubArchive(zip, limits, signal) {
             const entry = zip.file(path);
             if (!entry) return null;
             return {
-                async async(type, maxBytes = limits.maxEntryBytes) {
-                    checkEpubAbort(signal);
+                /** @param {string} type @param {number} [maxBytes] @param {AbortSignal} [requestSignal] */
+                async async(type, maxBytes = limits.maxEntryBytes, requestSignal) {
+                    const readSignal = requestSignal && signal ? AbortSignal.any([requestSignal, signal]) : requestSignal ?? signal;
+                    checkEpubAbort(readSignal);
                     const countTotal = !readEntries.has(path);
                     const bytes = await new Promise((resolve, reject) => {
                         let size = 0;
                         const chunks = [];
                         const stream = entry.internalStream("uint8array");
                         let settled = false;
-                        const cleanup = () => signal?.removeEventListener("abort", abort);
+                        const cleanup = () => readSignal?.removeEventListener("abort", abort);
                         const fail = error => {
                             if (settled) return;
                             settled = true;
@@ -68,10 +70,10 @@ export function guardedEpubArchive(zip, limits, signal) {
                             reject(error);
                         };
                         const abort = () => {
-                            try { checkEpubAbort(signal); } catch (error) { fail(error); }
+                            try { checkEpubAbort(readSignal); } catch (error) { fail(error); }
                         };
-                        signal?.addEventListener("abort", abort, { once: true });
-                        if (signal?.aborted) { abort(); return; }
+                        readSignal?.addEventListener("abort", abort, { once: true });
+                        if (readSignal?.aborted) { abort(); return; }
                         stream.on("data", chunk => {
                             if (settled) return;
                             size += chunk.byteLength;
@@ -91,7 +93,7 @@ export function guardedEpubArchive(zip, limits, signal) {
                             resolve(output);
                         }).resume();
                     });
-                    checkEpubAbort(signal);
+                    checkEpubAbort(readSignal);
                     if (type === "bytes") return bytes;
                     if (type === "text") return new TextDecoder().decode(bytes);
                     if (type === "base64") {

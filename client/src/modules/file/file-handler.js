@@ -33,10 +33,11 @@ import { TextProcessor } from "../text/text-processor.js";
 import { FileProcessor } from "./file-processor.js";
 import { EpubConverter } from "../epub/epub-converter.js";
 import { openEpubArchive } from "../epub/epub-archive.js";
-import { createEpubImageSession } from "../epub/epub-image-urls.js";
+import { createEpubImageSession, isSupportedEpubImageMime } from "../epub/epub-image-urls.js";
 import { findEpubPosition, readEpubPosition, saveEpubPosition } from "../epub/epub-position.js";
 import { readBookProgress, writeBookProgress } from "../../core/book-progress.js";
 import { paginateEpub } from "../../../../shared/core/file/epub-pagination.js";
+import { pageForLine } from "../../../../shared/core/text/page-navigation.js";
 import { snapshotProcessedBook, restoreProcessedBook, isProcessedBookComplete } from "./book-data.js";
 import { PopupManager } from "../../components/popup-manager.js";
 import { getFootnotes } from "../reader/footnotes.js";
@@ -81,6 +82,7 @@ export class FileHandler {
 
     static beginLoad() {
         this.#loadController?.abort();
+        cbReg.go("reader:willLoad");
         this.#loadController = new AbortController();
         this.#dbSaveComplete = false;
         this.#processingComplete = false;
@@ -685,21 +687,41 @@ export class FileHandler {
             const assetURL = createEpubImageSession(signal);
             let index = -1;
             let generation = 0;
+            let chapterNavigation = new AbortController();
+            async function prepare(chapterIndex, guard, imageURL) {
+                const chapter = await EpubConverter.convert(file, undefined,
+                    { signal: guard, package: epub, chapterIndex, assetURL: imageURL });
+                const display = await FileHandler.#prepareDisplay({ metadata: { title: bookName, author },
+                    processedLines: chapter.htmlLines, titles: chapter.titles, footnotes: [], footnoteMap: chapter.footnoteMap,
+                }, file.name, guard);
+                signal.throwIfAborted();
+                return { chapter, display };
+            }
             const notifyError = error => {
                 console.error(error);
                 PopupManager.showNotification({ iconName: "ERROR",
                     text: `${CONFIG.RUNTIME_VARS.STYLE.ui_notification_text_failedToOpen} · ${error.message}` });
             };
-            async function show(chapterIndex, target, bottom = false, restoring = false) {
-                if (signal.aborted || !epub.chapters[chapterIndex]) return false;
+            async function show(chapterIndex, target, bottom = false, restoring = false, searchRequest = null) {
+                if (signal.aborted || !epub.chapters[chapterIndex] ||
+                    searchRequest && (searchRequest.guard.aborted || searchRequest.navigation !== chapterNavigation.signal)) return false;
+                chapterNavigation.abort();
+                chapterNavigation = new AbortController();
                 const attempt = ++generation;
+                const scoped = searchRequest ? new AbortController() : null;
+                const guard = scoped?.signal ?? signal;
+                const parents = searchRequest ? [searchRequest.guard, chapterNavigation.signal, signal] : [];
+                const abortRead = () => scoped.abort();
+                for (const parent of parents) {
+                    if (parent.aborted) abortRead();
+                    else parent.addEventListener("abort", abortRead, { once: true });
+                }
                 try {
-                    const chapter = await EpubConverter.convert(file, undefined, { signal, package: epub, chapterIndex, assetURL });
-                    const display = await FileHandler.#prepareDisplay({ metadata: { title: bookName, author },
-                        processedLines: chapter.htmlLines, titles: chapter.titles, footnotes: [], footnoteMap: chapter.footnoteMap,
-                    }, file.name, signal);
-                    if (signal.aborted || attempt !== generation) return false;
+                    const { chapter, display } = await prepare(chapterIndex, guard, assetURL);
+                    if (signal.aborted || guard.aborted || attempt !== generation) return false;
                     const chunks = display.processedLines;
+                    const checked = searchRequest ? searchRequest.findLine(chunks) : null;
+                    if (searchRequest && (!Number.isSafeInteger(checked) || checked < 0)) return false;
                     const pageBreaks = paginateEpub({ htmlLines: chunks, titles: display.titles }, {
                         ...CONFIG.CONST_PAGINATION, IS_EASTERN_LAN: isEastern, BOOK_AND_AUTHOR: bookAndAuthor,
                         PAGE_BREAK_ON_TITLE: CONFIG.RUNTIME_CONFIG.PAGE_BREAK_ON_TITLE,
@@ -720,6 +742,13 @@ export class FileHandler {
                     const path = epub.chapters[index].path;
                     const line = bottom ? chunks.length - 1 : typeof target === "string"
                         ? chapter.fragmentToLine[`${path}#${target}`] ?? 0 : findEpubPosition(chunks, target);
+                    if (searchRequest) {
+                        // A verified result commits its view synchronously. No delayed
+                        // continuation may move the reader after the user cancels.
+                        reader.gotoPage(pageForLine(checked, pageBreaks, pageBreaks.length), "top", false);
+                        CONFIG.DOM_ELEMENT.GET_LINE(checked)?.scrollIntoView({ behavior: "instant", block: "start" });
+                        return { chunks, line: checked };
+                    }
                     if (bottom) reader.gotoPage(pageBreaks.length, "bottom", false);
                     else if (line > 0) await reader.gotoLine(line, false, false);
                     else reader.gotoPage(1, "top", false);
@@ -727,16 +756,27 @@ export class FileHandler {
                     if (!restoring && bookId) saveEpubPosition(bookId, chunks, line);
                     return true;
                 } catch (error) {
-                    if (signal.aborted || attempt !== generation) return false;
-                    if (index < 0) throw error;
+                    if (signal.aborted || guard.aborted || attempt !== generation) return false;
+                    if (searchRequest || index < 0) throw error;
                     notifyError(error);
                     return false;
+                } finally {
+                    for (const parent of parents) parent.removeEventListener("abort", abortRead);
                 }
             }
             const noteCache = new Map();
             const session = {
                 get index() { return index; },
                 chapters: epub.chapters, entries: epub.tocEntries, show, signal, dispose,
+                get navigationSignal() { return chapterNavigation.signal; },
+                async readSearchChapter(chapterIndex, guard) {
+                    const { display } = await prepare(chapterIndex, guard,
+                        (_path, _file, mime) => isSupportedEpubImageMime(mime) ? "data:image/png;base64,AA==" : null);
+                    return display.processedLines;
+                },
+                showSearchResult(chapterIndex, request) {
+                    return show(chapterIndex, undefined, false, true, request);
+                },
                 openLink({ path, fragment }) {
                     const next = epub.chapters[index]?.path === path ? index : epub.chapters.findIndex(chapter => chapter.path === path);
                     return show(next, fragment);

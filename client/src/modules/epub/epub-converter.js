@@ -257,7 +257,7 @@ export class EpubConverter {
         const note = doc.getElementById(fragment);
         if (!note) return null;
         if (note.querySelectorAll("img").length > book.limits.maxImages) throw epubLimit("too many footnote images");
-        const images = await this.#buildImageRegistry(book.zip, book.manifest, book.opfPath, path, note, null, assetURL);
+        const images = await this.#buildImageRegistry(book.zip, book.manifest, book.opfPath, path, note, null, assetURL, signal);
         return this.#extractInlineHtml(note, images);
     }
 
@@ -536,7 +536,7 @@ export class EpubConverter {
      * @param {string} xhtml - The XHTML source
      * @returns {Promise<Object<string,string>>}
      */
-    static async #buildImageRegistry(zip, manifest, opfPath, filePath, doc, globalCache, assetURL) {
+    static async #buildImageRegistry(zip, manifest, opfPath, filePath, doc, globalCache, assetURL, signal) {
         const registry = Object.create(null);
         try {
             const imgs = doc.querySelectorAll("img");
@@ -573,7 +573,7 @@ export class EpubConverter {
                 if (!mime) mime = this.#guessImageMime(abs);
                 if (!mime || !mime.startsWith("image/")) continue;
                 try {
-                    const dataUrl = assetURL ? await assetURL(abs, file, mime) : `data:${mime};base64,${await file.async("base64")}`;
+                    const dataUrl = assetURL ? await assetURL(abs, file, mime, signal) : `data:${mime};base64,${await file.async("base64")}`;
                     registry[src] = dataUrl;
                     if (globalCache) globalCache[abs] = dataUrl;
                 } catch (e) {
@@ -843,7 +843,7 @@ export class EpubConverter {
             fileToLine[effectivePath] = lineNumber;
 
             checkEpubAbort(signal);
-            const xhtml = await file.async("text");
+            const xhtml = await file.async("text", undefined, signal);
             checkEpubAbort(signal);
             const doc = this.#parseXhtml(xhtml);
             checkEpubDocument(doc, limits, signal);
@@ -856,7 +856,7 @@ export class EpubConverter {
             // (synchronous) HTML walker can inline them as data: URLs.
             // globalImageCache is shared across spine items so the same image
             // referenced by multiple chapters is base64-encoded only once.
-            const imageRegistry = await this.#buildImageRegistry(zip, manifest, opfPath, effectivePath, doc, globalImageCache, assetURL);
+            const imageRegistry = await this.#buildImageRegistry(zip, manifest, opfPath, effectivePath, doc, globalImageCache, assetURL, signal);
             const chapterFragments = Object.create(null);
             const result = this.#processXhtml(doc, lineNumber, effectivePath, chapterFragments, imageRegistry, footnoteMap);
             Object.assign(fragmentToLine, chapterFragments);

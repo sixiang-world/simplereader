@@ -1,13 +1,9 @@
 /** Find the first matching visible-text line and its nonempty match ranges.
  * Kept independent of DOM and Worker APIs so worker behavior is testable.
  */
-export function findMatchingLine(lines, pattern) {
-    let regex;
-    try {
-        regex = new RegExp(pattern, "gi");
-    } catch {
-        regex = new RegExp(pattern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi");
-    }
+export function findMatchingLine(lines, pattern, useRegex = false) {
+    const escaped = useRegex ? pattern : pattern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const regex = new RegExp(escaped, "gi");
     for (const { lineNumber, text } of lines) {
         regex.lastIndex = 0;
         const ranges = [];

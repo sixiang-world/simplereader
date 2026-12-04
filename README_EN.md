@@ -27,7 +27,7 @@ This project is based on [henryxrl/SimpleTextReader](https://github.com/henryxrl
 
 ### Chapter-based EPUB reading
 
-The web reader loads the current chapter and its images on demand. Chapter links and the table of contents can jump to a passage. Notes outside the reading order load when opened, without changing reading progress. The migration keeps the original EPUB and any old whole-book line for older readers. Search currently covers the open chapter only.
+The web reader loads the current chapter and its images on demand. Chapter links and the table of contents can jump to a passage. Notes outside the reading order load when opened, without changing reading progress. The migration keeps the original EPUB and any old whole-book line for older readers. Full-text search can cross chapters in both directions without loading images in chapters it only scans.
 
 ### TXT and log resume
 
@@ -77,7 +77,7 @@ This fork publishes the Web reader. Legacy extension tooling remains available f
 Enhancements from [cataerogong/SimpleTextReader](https://github.com/cataerogong/SimpleTextReader):
 
 1. **分页阅读 / Paginated reading**：保留滚轮翻页；实验性自动拼接已退役。
-2. **Full-Text Search**: Regex-enabled search dialog with forward/backward navigation and match highlighting. Shortcut: `F`.
+2. **Full-Text Search**: Press `F` to search literal text by default. Turn on **Regular expression** for pattern matching. Next and Previous wrap around; `Esc` cancels and closes search.
 3. **Quick Jump (Go to Line)**: Jump by line number or percentage. Shortcut: `G`.
 4. **Log Mode**: Simplified rendering for `.log` files — preserves blank lines and indentation, skips title detection and text optimization, and renders at most 500 physical lines per page.
 5. **Progress Bar**: Vertical slider in the sidebar for quick navigation. Works with paginated reading.

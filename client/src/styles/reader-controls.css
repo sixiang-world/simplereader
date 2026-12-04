@@ -282,3 +282,21 @@
     color: inherit;
     font: inherit;
 }
+
+#searchDlg .search-regex-option {
+    display: flex;
+    align-items: center;
+    gap: .4em;
+    margin-block-start: .55em;
+}
+
+/* Image descriptions are searchable without moving text marks onto another line. */
+#content img[data-search-highlight-image] {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
+
+#searchDlg .search-status {
+    min-block-size: 1.4em;
+    margin-block-start: .3em;
+}
