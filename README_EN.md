@@ -25,6 +25,10 @@ This project is based on [henryxrl/SimpleTextReader](https://github.com/henryxrl
 
 ![Main UI](assets/0_intro_en.png)
 
+### Chapter-based EPUB reading
+
+The web reader loads the current chapter and its images on demand. Chapter links and the table of contents can jump to a passage. Notes outside the reading order load when opened, without changing reading progress. The migration keeps the original EPUB and any old whole-book line for older readers. Search currently covers the open chapter only.
+
 ### TXT and log resume
 
 TXT and log books save a source line rather than relying on the current page number. Reopening after a font or pagination change returns to the same text. Old cached books rebuild their derived position data from the untouched original and keep legacy progress. Logs preserve indentation and blank physical lines.

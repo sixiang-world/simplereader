@@ -13,6 +13,7 @@ import { CONST_PAGINATION } from "../../config/constants.js";
 import { resolveEpubHref } from "../../../../shared/core/file/epub-path.js";
 import { serializeEpubSvg } from "../../../../shared/core/file/epub-dom.js";
 import { isNumberedChineseHeading } from "../../../../shared/core/text/regex-rules.js";
+import { sourceSignature } from "../../../../shared/core/text/source-position.js";
 import { epubLimits, guardedEpubArchive, checkEpubAbort, checkEpubDocument, epubLimit, rethrowEpubControlError } from "../../../../shared/core/file/epub-budget.js";
 
 /**
@@ -21,6 +22,36 @@ import { epubLimits, guardedEpubArchive, checkEpubAbort, checkEpubDocument, epub
  */
 export class EpubConverter {
     static #logger = Logger.getLogger(EpubConverter, false);
+
+    static async openPackage(file, options = {}, reportProgress = () => {}) {
+        const { signal, archive } = options;
+        const limits = epubLimits(options.limits);
+        checkEpubAbort(signal);
+        if (file.size > limits.maxFileBytes) throw epubLimit("compressed file exceeds budget");
+        reportProgress("unzip");
+        const zip = archive ? await archive(file, limits, signal)
+            : guardedEpubArchive(await JSZip.loadAsync(await file.arrayBuffer()), limits, signal);
+        reportProgress("container");
+        const opfPath = await this.#parseContainer(zip);
+        reportProgress("opf");
+        const { metadata, manifest, spine } = await this.#parseOpf(zip, opfPath);
+        const coverDataUrl = await this.#extractCoverDataUrl(zip, metadata.coverHref, manifest, opfPath);
+        reportProgress("toc");
+        const tocEntries = await this.#parseToc(zip, manifest, opfPath);
+        const occurrences = new Map();
+        const chapters = [];
+        for (const item of spine) {
+            const effective = this.#resolveSpineItem(item, manifest);
+            if (!effective) continue;
+            const path = this.#resolveHref(effective.href, opfPath);
+            const occurrence = occurrences.get(path) ?? 0;
+            occurrences.set(path, occurrence + 1);
+            item.occurrence = occurrence;
+            if (path) chapters.push({ path, occurrence, item });
+        }
+        return { zip, limits, metadata, manifest, spine, coverDataUrl, tocEntries, opfPath, chapters,
+            parsedChapters: new Set(), linesParsed: 0, imagesParsed: 0 };
+    }
 
     /**
      * Convert an EPUB File to SimpleTextReader content structure
@@ -52,49 +83,36 @@ export class EpubConverter {
         this.#logger.log("Starting conversion...");
         reportProgress("start");
 
-        // 1. Unzip
-        this.#logger.log("Unzipping...");
-        reportProgress("unzip");
-        const buffer = await file.arrayBuffer();
-        this.#logger.log(`File size: ${(buffer.byteLength / 1024).toFixed(0)}KB`);
-        checkEpubAbort(signal);
-        const zip = guardedEpubArchive(await JSZip.loadAsync(buffer), limits, signal);
-        this.#logger.log(`Unzipped: ${Object.keys(zip.files).length} files`);
-
-        // 2. Parse container → find OPF path
-        this.#logger.log("Parsing container.xml...");
-        reportProgress("container");
-        const opfPath = await this.#parseContainer(zip);
-        this.#logger.log(`OPF path: ${opfPath}`);
-
-        // 3. Parse OPF → metadata, manifest, spine
-        this.#logger.log("Parsing OPF...");
-        reportProgress("opf");
-        const { metadata, manifest, spine } = await this.#parseOpf(zip, opfPath);
-        this.#logger.log(`Spine: ${spine.length} items, Manifest: ${Object.keys(manifest).length} items`);
-
-        // 3.5 Extract cover image as data URL (if declared)
-        const coverDataUrl = await this.#extractCoverDataUrl(zip, metadata.coverHref, manifest, opfPath);
-        if (coverDataUrl) this.#logger.log(`Cover image extracted (${coverDataUrl.length} chars)`);
-
-        // 4. Parse TOC (EPUB3 nav or EPUB2 NCX)
-        this.#logger.log("Parsing TOC...");
-        reportProgress("toc");
-        const tocEntries = await this.#parseToc(zip, manifest, opfPath);
-        this.#logger.log(`TOC entries: ${tocEntries.length}`);
+        const book = options.package ?? await this.openPackage(file, options, reportProgress);
+        const { zip, metadata, manifest, coverDataUrl, tocEntries, opfPath } = book;
+        const chapterIndex = options.chapterIndex;
+        const requested = book.chapters[chapterIndex];
+        if (chapterIndex !== undefined && (!requested || !zip.file(requested.path))) {
+            throw new Error(`Missing EPUB chapter: ${requested?.path ?? chapterIndex}`);
+        }
+        const spine = chapterIndex === undefined ? book.spine : [requested.item];
 
         // 5. Process spine items in order
         this.#logger.log("Processing spine...");
         reportProgress("spine", `${spine.length} items`);
-        const { htmlLines, titles: spineTitles, spineBreaks, spineRanges, fileToLine, fragmentToLine, footnoteMap, missingFiles } = await this.#processSpine(
+        const { htmlLines, titles: spineTitles, spineBreaks, spineRanges, fileToLine, fragmentToLine, footnoteMap, missingFiles, imageCount } = await this.#processSpine(
             zip,
             spine,
             manifest,
             opfPath,
             (current, total) => reportProgress("spine-item", `${current}/${total}`),
             limits,
-            signal
+            signal,
+            options.assetURL
         );
+        if (chapterIndex !== undefined && missingFiles.length) throw new Error(`Missing EPUB chapter: ${missingFiles[0]}`);
+        if (chapterIndex !== undefined && !book.parsedChapters.has(chapterIndex)) {
+            if (book.linesParsed + htmlLines.length > limits.maxLines) throw epubLimit("too many content lines");
+            if (book.imagesParsed + imageCount > limits.maxImages) throw epubLimit("too many images");
+            book.linesParsed += htmlLines.length;
+            book.imagesParsed += imageCount;
+            book.parsedChapters.add(chapterIndex);
+        }
         this.#logger.log(`Spine done: ${htmlLines.length} lines, ${spineTitles.length} titles, ${spineBreaks.length} spine breaks`);
 
         // 6. Build titles from NCX/TOC entries (using fileToLine mapping)
@@ -136,7 +154,7 @@ export class EpubConverter {
 
         // 7. Synthetic title page if the EPUB doesn't start with a title
         const syntheticLines = [];
-        const hasTitleAtStart = htmlLines.length > 0 && htmlLines[0].type === "title";
+        const hasTitleAtStart = chapterIndex > 0 || (htmlLines.length > 0 && htmlLines[0].type === "title");
         if (!hasTitleAtStart && metadata.title) {
             const authorHtml = metadata.author ? `<p class="author">${this.#escapeHtml(metadata.author)}</p>` : "";
             syntheticLines.push({
@@ -182,7 +200,9 @@ export class EpubConverter {
         if (!hasTitleAtStart && metadata.title) {
             adjustedHtmlLines.unshift(syntheticLines[0]);
         }
-        adjustedHtmlLines.push(syntheticLines[syntheticLines.length - 1]);
+        if (chapterIndex === undefined || chapterIndex === book.chapters.length - 1) {
+            adjustedHtmlLines.push(syntheticLines[syntheticLines.length - 1]);
+        }
 
         // Reassign line numbers sequentially
         for (let i = 0; i < adjustedHtmlLines.length; i++) {
@@ -200,7 +220,7 @@ export class EpubConverter {
         this.#logger.log(`Conversion complete in ${elapsed.toFixed(0)}ms`);
         reportProgress("complete");
         return {
-            source: { type: "epub", filename: file.name, size_bytes: buffer.byteLength },
+            source: { type: "epub", filename: file.name, size_bytes: file.size },
             htmlLines: adjustedHtmlLines,
             titles,
             titlesInd,
@@ -224,6 +244,23 @@ export class EpubConverter {
      * @param {JSZip} zip
      * @returns {Promise<string>} OPF path relative to zip root
      */
+    static async readFootnote(book, { path, fragment }, { signal, assetURL } = {}) {
+        if (!fragment || !Object.values(book.manifest).some(item =>
+            /^(application\/xhtml\+xml|text\/html)$/i.test(item.mediaType) &&
+            this.#resolveHref(item.href, book.opfPath) === path)) return null;
+        const file = book.zip.file(path);
+        if (!file) return null;
+        const xhtml = await file.async("text");
+        checkEpubAbort(signal);
+        const doc = this.#parseXhtml(xhtml);
+        book.zip.checkDocument(doc);
+        const note = doc.getElementById(fragment);
+        if (!note) return null;
+        if (note.querySelectorAll("img").length > book.limits.maxImages) throw epubLimit("too many footnote images");
+        const images = await this.#buildImageRegistry(book.zip, book.manifest, book.opfPath, path, note, null, assetURL);
+        return this.#extractInlineHtml(note, images);
+    }
+
     static async #parseContainer(zip) {
         const containerFile = zip.file("META-INF/container.xml");
         if (!containerFile) throw new Error("Invalid EPUB: missing META-INF/container.xml");
@@ -499,7 +536,7 @@ export class EpubConverter {
      * @param {string} xhtml - The XHTML source
      * @returns {Promise<Object<string,string>>}
      */
-    static async #buildImageRegistry(zip, manifest, opfPath, filePath, doc, globalCache = null) {
+    static async #buildImageRegistry(zip, manifest, opfPath, filePath, doc, globalCache, assetURL) {
         const registry = Object.create(null);
         try {
             const imgs = doc.querySelectorAll("img");
@@ -536,8 +573,7 @@ export class EpubConverter {
                 if (!mime) mime = this.#guessImageMime(abs);
                 if (!mime || !mime.startsWith("image/")) continue;
                 try {
-                    const b64 = await file.async("base64");
-                    const dataUrl = `data:${mime};base64,${b64}`;
+                    const dataUrl = assetURL ? await assetURL(abs, file, mime) : `data:${mime};base64,${await file.async("base64")}`;
                     registry[src] = dataUrl;
                     if (globalCache) globalCache[abs] = dataUrl;
                 } catch (e) {
@@ -755,7 +791,7 @@ export class EpubConverter {
      * @returns {Promise<{htmlLines: Array, titles: Array, spineBreaks: Array, fileToLine: Object, fragmentToLine: Object, footnoteMap: Object}>}
      */
 
-    static async #processSpine(zip, spine, manifest, opfPath, onItemProgress, limits, signal) {
+    static async #processSpine(zip, spine, manifest, opfPath, onItemProgress, limits, signal, assetURL) {
         const htmlLines = [];
         const titles = [];
         // Cross-spine image cache: absPath → data URL. Prevents repeated
@@ -808,6 +844,7 @@ export class EpubConverter {
 
             checkEpubAbort(signal);
             const xhtml = await file.async("text");
+            checkEpubAbort(signal);
             const doc = this.#parseXhtml(xhtml);
             checkEpubDocument(doc, limits, signal);
             // Image count budget covers every rendered image element
@@ -819,14 +856,23 @@ export class EpubConverter {
             // (synchronous) HTML walker can inline them as data: URLs.
             // globalImageCache is shared across spine items so the same image
             // referenced by multiple chapters is base64-encoded only once.
-            const imageRegistry = await this.#buildImageRegistry(zip, manifest, opfPath, effectivePath, doc, globalImageCache);
-            const result = this.#processXhtml(doc, lineNumber, effectivePath, fragmentToLine, imageRegistry, footnoteMap);
+            const imageRegistry = await this.#buildImageRegistry(zip, manifest, opfPath, effectivePath, doc, globalImageCache, assetURL);
+            const chapterFragments = Object.create(null);
+            const result = this.#processXhtml(doc, lineNumber, effectivePath, chapterFragments, imageRegistry, footnoteMap);
+            Object.assign(fragmentToLine, chapterFragments);
             const elapsed = (performance.now() - t1).toFixed(1);
 
             if (htmlLines.length + result.elements.length > limits.maxLines) throw epubLimit("too many content lines");
             const start = lineNumber;
-            for (const element of result.elements) {
+            const fragments = new Map();
+            for (const [key, line] of Object.entries(chapterFragments)) {
+                if (key.startsWith(`${effectivePath}#`)) fragments.set(line, key.slice(effectivePath.length + 1));
+            }
+            for (const [block, element] of result.elements.entries()) {
                 element.spinePath = effectivePath;
+                element.sourcePosition = { version: 1, kind: "epub", path: effectivePath,
+                    occurrence: item.occurrence ?? 0, block, fragment: fragments.get(lineNumber + block),
+                    signature: sourceSignature(String(element.content || "").replace(/<[^>]*>/g, "")) };
                 htmlLines.push(element);
             }
             for (const title of result.titles) titles.push(title);
@@ -856,7 +902,7 @@ export class EpubConverter {
             this.#logger.warn(`EPUB missing spine file(s): ${missingFiles.join(", ")}`);
         }
 
-        return { htmlLines, titles, spineBreaks, spineRanges, fileToLine, fragmentToLine, footnoteMap, missingFiles };
+        return { htmlLines, titles, spineBreaks, spineRanges, fileToLine, fragmentToLine, footnoteMap, missingFiles, imageCount };
     }
 
     /**

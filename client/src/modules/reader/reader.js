@@ -114,6 +114,7 @@ export const reader = {
         const fileToLine = CONFIG.VARS.FILE_TO_LINE || {};
         const targetLine = target.fragment ? fragmentToLine[target.key] : fileToLine[target.path];
         if (typeof targetLine === "number") this.gotoLine(targetLine, false);
+        else CONFIG.VARS.EPUB_SESSION?.openLink(target);
     },
 
     /**
@@ -125,6 +126,11 @@ export const reader = {
      */
     async _handleTOCClick(e) {
         const target = e.target;
+        const chapterButton = target.closest("button[data-epub-chapter]");
+        if (chapterButton) {
+            await CONFIG.VARS.EPUB_SESSION?.show(Number(chapterButton.dataset.epubChapter), chapterButton.dataset.fragment);
+            return;
+        }
         if (
             (target.tagName === "A" && target.id.startsWith("a")) ||
             (target.tagName === "SPAN" && target.id.startsWith("span"))
@@ -221,6 +227,28 @@ export const reader = {
         const tocList = HyperList.create(tocContainer, tocConfig);
         this._tocList = tocList;
         CONFIG.DOM_ELEMENT.TOC_CONTAINER.replaceChildren(tocContainer);
+        const epub = CONFIG.VARS.EPUB_SESSION;
+        if (epub && epub.chapters.length > 1) {
+            const sections = document.createElement("nav");
+            sections.className = "epub-chapter-nav";
+            const authored = epub.entries.map(entry => ({ ...entry, index: epub.chapters.findIndex(chapter => chapter.path === entry.path) }))
+                .filter(entry => entry.index >= 0);
+            const covered = new Set(authored.map(entry => entry.index));
+            const entries = epub.chapters.flatMap((chapter, index) => covered.has(index)
+                ? authored.filter(entry => entry.index === index)
+                : [{ label: chapter.path.split("/").at(-1), index, level: 0 }]);
+            for (const entry of entries) {
+                const button = document.createElement("button");
+                button.type = "button";
+                button.dataset.epubChapter = entry.index;
+                if (entry.fragment) button.dataset.fragment = entry.fragment;
+                button.textContent = entry.label;
+                button.style.paddingInlineStart = `${Math.min(8, entry.level || 0)}em`;
+                if (entry.index === epub.index) button.setAttribute("aria-current", "location");
+                sections.append(button);
+            }
+            CONFIG.DOM_ELEMENT.TOC_CONTAINER.prepend(sections);
+        }
 
         return tocList;
     },
@@ -332,7 +360,7 @@ export const reader = {
                 tempItem.innerText = "«";
                 paginationItem_prev.appendChild(tempItem);
 
-                if (CONFIG.VARS.CURRENT_PAGE === 1) {
+                if (CONFIG.VARS.CURRENT_PAGE === 1 && !(CONFIG.VARS.EPUB_SESSION?.index > 0)) {
                     paginationItem_prev.classList.add("disabled-btn");
                 }
                 paginationList.appendChild(paginationItem_prev);
@@ -396,7 +424,7 @@ export const reader = {
                 tempItem.innerText = "»";
                 paginationItem_next.appendChild(tempItem);
 
-                if (CONFIG.VARS.CURRENT_PAGE === CONFIG.VARS.TOTAL_PAGES) {
+                if (CONFIG.VARS.CURRENT_PAGE === CONFIG.VARS.TOTAL_PAGES && !this.hasNextEpubChapter()) {
                     paginationItem_next.classList.add("disabled-btn");
                 }
                 paginationList.appendChild(paginationItem_next);
@@ -501,6 +529,11 @@ export const reader = {
             this.gotoPage(CONFIG.VARS.CURRENT_PAGE - 1, toBottom ? "bottom" : "top");
             return true;
         }
+        const epub = CONFIG.VARS.EPUB_SESSION;
+        if (epub?.index > 0) {
+            epub.show(epub.index - 1, undefined, toBottom);
+            return true;
+        }
         return false;
     },
 
@@ -515,7 +548,17 @@ export const reader = {
             this.gotoPage(CONFIG.VARS.CURRENT_PAGE + 1, toBottom ? "bottom" : "top");
             return true;
         }
+        const epub = CONFIG.VARS.EPUB_SESSION;
+        if (this.hasNextEpubChapter()) {
+            epub.show(epub.index + 1);
+            return true;
+        }
         return false;
+    },
+
+    hasNextEpubChapter() {
+        const epub = CONFIG.VARS.EPUB_SESSION;
+        return Boolean(epub && epub.index < epub.chapters.length - 1);
     },
 
     /**
@@ -648,6 +691,8 @@ export const reader = {
      */
     async gotoPrevChapter() {
         try {
+            const epub = CONFIG.VARS.EPUB_SESSION;
+            if (epub) return await epub.show(epub.index - 1);
             // const allTitles = CONFIG.VARS.ALL_TITLES;
             const currentTitleIndex = this._getCurrentChapterIndex();
             // console.log("currentTitleIndex: ", currentTitleIndex);
@@ -668,6 +713,8 @@ export const reader = {
      */
     async gotoNextChapter() {
         try {
+            const epub = CONFIG.VARS.EPUB_SESSION;
+            if (epub) return await epub.show(epub.index + 1);
             const allTitles = CONFIG.VARS.ALL_TITLES;
             const currentTitleIndex = this._getCurrentChapterIndex();
             // console.log("currentTitleIndex: ", currentTitleIndex);
@@ -937,8 +984,8 @@ export const reader = {
                 const threshold = CONFIG.CONST_CONFIG.INFINITE_SCROLL_EASY_MODE ? 200 : CONFIG.CONST_CONFIG.INFINITE_SCROLL_MODE_THRESHOLD;
                 if (additionalScroll > threshold) {
                     if (
-                        (isAtBottom && CONFIG.VARS.CURRENT_PAGE < CONFIG.VARS.TOTAL_PAGES) ||
-                        (isAtTop && CONFIG.VARS.CURRENT_PAGE > 1)
+                        (isAtBottom && (CONFIG.VARS.CURRENT_PAGE < CONFIG.VARS.TOTAL_PAGES || this.hasNextEpubChapter())) ||
+                        (isAtTop && (CONFIG.VARS.CURRENT_PAGE > 1 || CONFIG.VARS.EPUB_SESSION?.index > 0))
                     ) {
                         messageIndicator.show(isAtBottom ? "next_release" : "prev_release");
 

@@ -510,6 +510,7 @@ export class DBManager {
                 records,
                 assignBackupId: options.assignBackupId ?? false,
                 insertBackup: options.insertBackup ?? false,
+                patchExisting: options.patchExisting ?? false,
                 chunkSize: DBManager.CHUNK_SIZE,
                 chunkThreshold: DBManager.CHUNK_THRESHOLD,
                 allowPartialSuccess: options.allowPartialSuccess ?? false,

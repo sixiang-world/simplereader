@@ -51,7 +51,7 @@ export class BookshelfDB extends DBManager {
      * @returns {Promise<boolean>} Whether the original was saved
      * @throws {Error} When database initialization fails or transaction fails
      */
-    async putBook(name, data, isFromLocal = true, isOnServer = false, { isEpub = false } = {}) {
+    async putBook(name, data, isFromLocal = true, isOnServer = false, { isEpub = false, coverDataUrl = null, epubMeta = null } = {}) {
         if (CONFIG.CONST_CONFIG.ANONYMOUS_MODE) {
             return false;
         }
@@ -86,6 +86,8 @@ export class BookshelfDB extends DBManager {
                         isOnServer: inputData.isOnServer,
                         processed: false,
                         is_epub: isEpub,
+                        ...(coverDataUrl && { coverDataUrl }),
+                        ...(epubMeta && { epubMeta }),
                         pageBreakOnTitle: CONFIG.RUNTIME_CONFIG.PAGE_BREAK_ON_TITLE ?? true,
                         isEastern: inputData.isEastern,
                         createdAt: new Date().toISOString(),
@@ -301,6 +303,13 @@ export class BookshelfDB extends DBManager {
     restoreOriginalBook(row) {
         return this.put(row, {
             insertBackup: true,
+            stores: { [this.#objectStoreNames.bookfiles]: record => record },
+        });
+    }
+
+    updateEpubMetadata(name, coverDataUrl, epubMeta) {
+        return this.put({ name, coverDataUrl, epubMeta }, {
+            patchExisting: true,
             stores: { [this.#objectStoreNames.bookfiles]: record => record },
         });
     }

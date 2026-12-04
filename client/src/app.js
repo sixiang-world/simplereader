@@ -385,7 +385,7 @@ window.addEventListener(
         CONFIG.RUNTIME_VARS.STORE_PREV_WINDOW_WIDTH = window.innerWidth;
         updatePaginationCalculations(isIncreasing);
         cbReg.go("updateFilterBar");
-        cbReg.go("footnotes:hide");
+        cbReg.go("footnotes:hide", { passive: true });
     }, 150)
 );
 

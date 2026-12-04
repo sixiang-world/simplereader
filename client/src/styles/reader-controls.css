@@ -269,3 +269,16 @@
     color: white;
     border-color: var(--mainColor_active);
 }
+
+.epub-chapter-nav {
+    display: grid;
+    gap: 0.25rem;
+    padding: 0.5rem;
+}
+
+.epub-chapter-nav button {
+    text-align: start;
+    overflow-wrap: anywhere;
+    color: inherit;
+    font: inherit;
+}

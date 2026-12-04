@@ -1,3 +1,4 @@
+import { isEpubImageURL } from "../epub/epub-image-urls.js";
 /**
  * @fileoverview TextProcessorDOM module for handling DOM-related text processing tasks.
  * This class is designed to run in the main thread and perform all UI-related processing,
@@ -414,7 +415,7 @@ export class TextProcessorDOM {
                 // dropped and the img unwrapped to its (empty) children.
                 const src = node.getAttribute("src");
                 const isSafeDataUrl = src != null && /^data:image\/(png|jpe?g|gif|webp|avif|bmp|svg\+xml);base64,[a-z0-9+/=]+$/i.test(src.trim());
-                if (!isSafeDataUrl) {
+                if (!isSafeDataUrl && !isEpubImageURL(src)) {
                     const frag = document.createDocumentFragment();
                     for (const child of node.childNodes) {
                         const cleaned = cleanNode(child);

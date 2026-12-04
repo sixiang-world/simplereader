@@ -1,5 +1,6 @@
 import { readBookProgress, writeBookProgress, clearBookProgress, clearAllBookProgress } from "../../core/book-progress.js";
 import { parseSourcePosition, resolveSourcePosition } from "../../../../shared/core/text/source-position.js";
+import { saveEpubPosition } from "../../modules/epub/epub-position.js";
 /**
  * @fileoverview Reader helper functions for managing reading progress and navigation
  *
@@ -550,6 +551,10 @@ export function unfreezeContent() {
  */
 export function setHistory(filename, lineNumber) {
     if (!filename || !Number.isSafeInteger(lineNumber) || lineNumber < 0) return;
+    if (CONFIG.VARS.EPUB_SESSION && filename === CONFIG.VARS.BOOK_ID) {
+        if (!CONFIG.VARS.EPUB_SESSION.signal.aborted) saveEpubPosition(filename, CONFIG.VARS.FILE_CONTENT_CHUNKS, lineNumber);
+        return;
+    }
     writeBookProgress(filename, "line", lineNumber);
     if (filename !== CONFIG.VARS.BOOK_ID || CONFIG.VARS.IS_EPUB) return;
     const chunks = CONFIG.VARS.FILE_CONTENT_CHUNKS;

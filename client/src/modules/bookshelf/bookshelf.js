@@ -150,7 +150,7 @@ export const bookshelf = {
                     }
                     resetVars();
                     if (
-                        !book_processed ||
+                        fetchedBook.is_epub || !book_processed ||
                         !isProcessedBookComplete(fetchedBook) ||
                         fetchedBook.book_contract_version !== BOOK_CACHE_VERSION ||
                         (!fetchedBook.is_epub && !hasTxtPositionCache(fetchedBook)) ||
@@ -198,9 +198,9 @@ export const bookshelf = {
                     // Convert ArrayBuffer back to File for handleEpubFile
                     const file = new File([book], fetchedBook.displayName ?? fetchedBook.name, { type: "application/epub+zip" });
                     associateBookFile(file, fetchedBook.name);
-                    await FileHandler.handleEpubFile(file, signal);
+                    if (!await FileHandler.openEpubFile(file, signal)) throw new Error("EPUB open failed");
                 } else if (book instanceof File) {
-                    await FileHandler.handleEpubFile(book, signal);
+                    if (!await FileHandler.openEpubFile(book, signal)) throw new Error("EPUB open failed");
                 } else {
                     throw new Error("EPUB book data is not a File or ArrayBuffer");
                 }

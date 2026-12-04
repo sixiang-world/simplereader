@@ -79,6 +79,8 @@ class Footnotes {
         this.ARROW_HEIGHT = 10; // Arrow height, updates in #positionDiv
 
         // Bind event handler methods to the instance to ensure correct `this` context
+        this._footnoteRequest = 0;
+        this._pinnedFootnote = false;
         this.footnoteover = this.#footnoteover.bind(this);
         this.footnoteoout = this.#footnoteoout.bind(this);
         this.divover = this.#divover.bind(this);
@@ -90,17 +92,20 @@ class Footnotes {
         this.cleanup = this.#cleanup.bind(this);
 
         // Register callbacks
-        cbReg.register("footnotes:hide", () => {
-            clearTimeout(this.timeout); // Clear any existing timeout for hiding the footnote
-            jQuery(this.FOOTNOTE_DIV_ID).stop().remove();
-            this.EXCEED_RIGHT = false;
-            this.EXCEED_BOTTOM = false;
+        cbReg.register("footnotes:hide", request => {
+            if (!request?.passive || !this._pinnedFootnote) this.#hide();
         });
         cbReg.register("footnotes:cleanup", this.cleanup);
 
         // Add global event listeners
-        document.addEventListener("click", () => {
-            cbReg.go("footnotes:hide");
+        document.addEventListener("click", event => {
+            const anchor = event.target.closest?.("#content a[rel='footnote']");
+            if (anchor && CONFIG.VARS.EPUB_SESSION) {
+                event.preventDefault();
+                this.#showFootnote(anchor, true);
+            } else if (!event.target.closest?.(this.FOOTNOTE_DIV_ID)) {
+                this.#hide();
+            }
         });
 
         // Set instance
@@ -134,7 +139,7 @@ class Footnotes {
      */
     setup() {
         jQuery("a[rel='footnote']")
-            .off("mouseover mouseout") // Remove any existing event handlers
+            .off("mouseover mouseout") // Remove existing handlers
             .on("mouseover", this.footnoteover)
             .on("mouseout", this.footnoteoout);
     }
@@ -145,18 +150,37 @@ class Footnotes {
      * @param {Event} e - Mouse event object
      */
     #footnoteover(e) {
-        // Remove any existing footnote div
-        cbReg.go("footnotes:hide");
+        if (!this._pinnedFootnote) this.#showFootnote(e.currentTarget);
+    }
 
-        // Get the footnote link
-        const $link = jQuery(e.currentTarget);
+    #hide() {
+        this._footnoteRequest++;
+        this._pinnedFootnote = false;
+        clearTimeout(this.timeout);
+        jQuery(this.FOOTNOTE_DIV_ID).stop().remove();
+        this.EXCEED_RIGHT = false;
+        this.EXCEED_BOTTOM = false;
+    }
+
+    async #showFootnote(anchor, pinned = false) {
+        this.#hide();
+        this._pinnedFootnote = pinned;
+        const $link = jQuery(anchor);
         const href = $link.attr("href") || "";
         const target = resolveFootnoteTarget($link[0]);
         if (!href.startsWith("#") && !target?.fragment) return;
         const id = target?.fragment || href.slice(1);
+        const session = CONFIG.VARS.EPUB_SESSION;
+        const request = ++this._footnoteRequest;
+        let fetched = null;
+        if (session && target && !Object.hasOwn(CONFIG.VARS.FOOTNOTE_MAP, target.key)) {
+            fetched = await session.readFootnote(target);
+            if (session !== CONFIG.VARS.EPUB_SESSION || session.signal.aborted ||
+                request !== this._footnoteRequest || !$link[0]?.isConnected) return;
+        }
 
-        // Create the footnote div and position it
-        const div = this.#createFootnoteDiv(id, $link[0]);
+        // Create the footnote div and position it without changing chapters.
+        const div = this.#createFootnoteDiv(id, $link[0], fetched);
         this.#positionDiv(div, $link[0]);
     }
 
@@ -167,7 +191,7 @@ class Footnotes {
      * @param {HTMLElement|null} anchorEl - The anchor element (for metadata), optional
      * @returns {jQuery} Created footnote div jQuery object
      */
-    #createFootnoteDiv(id, anchorEl = null) {
+    #createFootnoteDiv(id, anchorEl = null, fetched = null) {
         // Create the footnote container
         const div = jQuery("<div>", {
             id: "footnotediv",
@@ -199,6 +223,7 @@ class Footnotes {
                 footnoteContent = epubMap[target.key];
             }
         }
+        if (fetched && (!footnoteContent || footnoteContent === CONFIG.CONST_FOOTNOTE.NOTFOUND)) footnoteContent = fetched;
         // Fallback to old DOM method if needed
         if (!footnoteContent || footnoteContent === CONFIG.CONST_FOOTNOTE.NOTFOUND) {
             footnoteContent =
@@ -339,6 +364,8 @@ class Footnotes {
      * @private
      */
     #footnoteoout() {
+        if (this._pinnedFootnote) return;
+        clearTimeout(this.timeout);
         this.timeout = setTimeout(() => {
             cbReg.go("footnotes:hide");
         }, this.footnoteTimeout);

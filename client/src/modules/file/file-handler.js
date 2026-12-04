@@ -32,6 +32,10 @@ import { hooks } from "../../core/hooks.js";
 import { TextProcessor } from "../text/text-processor.js";
 import { FileProcessor } from "./file-processor.js";
 import { EpubConverter } from "../epub/epub-converter.js";
+import { openEpubArchive } from "../epub/epub-archive.js";
+import { createEpubImageSession } from "../epub/epub-image-urls.js";
+import { findEpubPosition, readEpubPosition, saveEpubPosition } from "../epub/epub-position.js";
+import { readBookProgress, writeBookProgress } from "../../core/book-progress.js";
 import { paginateEpub } from "../../../../shared/core/file/epub-pagination.js";
 import { snapshotProcessedBook, restoreProcessedBook, isProcessedBookComplete } from "./book-data.js";
 import { PopupManager } from "../../components/popup-manager.js";
@@ -200,7 +204,7 @@ export class FileHandler {
         }
 
         if (!bookshelfOnly && epubFiles.length) {
-            await FileHandler.handleEpubFile(epubFiles[0], signal);
+            await FileHandler.openEpubFile(epubFiles[0], signal);
             return;
         }
 
@@ -661,6 +665,158 @@ export class FileHandler {
      * @param {File} file - The EPUB file
      * @returns {Promise<void>}
      */
+    static async openEpubFile(file, signal = FileHandler.beginLoad()) {
+        if (!import.meta.env) { await this.handleEpubFile(file, signal); return true; }
+        signal.throwIfAborted();
+        const bookId = CONFIG.CONST_CONFIG.ANONYMOUS_MODE || !CONFIG.RUNTIME_CONFIG.ENABLE_BOOKSHELF ? "" : allocateBookId(file);
+        const dispose = () => { if (this.#loadController?.signal === signal) this.#loadController.abort(); };
+        hideDropZone();
+        hideContent();
+        showLoadingScreen();
+        resetVars();
+        try {
+            const epub = await EpubConverter.openPackage(file, { signal, archive: openEpubArchive });
+            signal.throwIfAborted();
+            if (!epub.chapters.length) throw new Error("EPUB has no readable chapters");
+            const bookName = epub.metadata.title || removeFileExtension(file.name);
+            const author = epub.metadata.author || "";
+            const bookAndAuthor = { bookName, author, bookNameRE: bookName, authorRE: author };
+            const isEastern = TextProcessor.getLanguage(`${bookName} ${epub.metadata.language || ""}`);
+            const assetURL = createEpubImageSession(signal);
+            let index = -1;
+            let generation = 0;
+            const notifyError = error => {
+                console.error(error);
+                PopupManager.showNotification({ iconName: "ERROR",
+                    text: `${CONFIG.RUNTIME_VARS.STYLE.ui_notification_text_failedToOpen} · ${error.message}` });
+            };
+            async function show(chapterIndex, target, bottom = false, restoring = false) {
+                if (signal.aborted || !epub.chapters[chapterIndex]) return false;
+                const attempt = ++generation;
+                try {
+                    const chapter = await EpubConverter.convert(file, undefined, { signal, package: epub, chapterIndex, assetURL });
+                    const display = await FileHandler.#prepareDisplay({ metadata: { title: bookName, author },
+                        processedLines: chapter.htmlLines, titles: chapter.titles, footnotes: [], footnoteMap: chapter.footnoteMap,
+                    }, file.name, signal);
+                    if (signal.aborted || attempt !== generation) return false;
+                    const chunks = display.processedLines;
+                    const pageBreaks = paginateEpub({ htmlLines: chunks, titles: display.titles }, {
+                        ...CONFIG.CONST_PAGINATION, IS_EASTERN_LAN: isEastern, BOOK_AND_AUTHOR: bookAndAuthor,
+                        PAGE_BREAK_ON_TITLE: CONFIG.RUNTIME_CONFIG.PAGE_BREAK_ON_TITLE,
+                    });
+                    index = chapterIndex;
+                    Object.assign(CONFIG.VARS, {
+                        IS_EPUB: true, IS_BOOK_OPENED: true, BOOK_ID: bookId, FILENAME: file.name,
+                        IS_EASTERN_LAN: isEastern, ENCODING: "utf-8", TITLE_PAGE_LINE_NUMBER_OFFSET: 0,
+                        EPUB_COVER_DATA_URL: epub.coverDataUrl, EPUB_META: epub.metadata,
+                        BOOK_AND_AUTHOR: { ...bookAndAuthor, bookName: display.metadata.title, author: display.metadata.author },
+                        FILE_CONTENT_CHUNKS: chunks, ALL_TITLES: display.titles, ALL_TITLES_IND: chapter.titlesInd,
+                        FOOTNOTES: display.footnotes, FOOTNOTE_MAP: display.footnoteMap, FRAGMENT_TO_LINE: chapter.fragmentToLine,
+                        FILE_TO_LINE: chapter.fileToLine, SPINE_RANGES: chapter.spineRanges, PAGE_BREAKS: pageBreaks,
+                        CURRENT_PAGE: 1, TOTAL_PAGES: pageBreaks.length, EPUB_SESSION: session,
+                    });
+                    cbReg.go("footnotes:hide");
+                    FileHandler.#mountCurrentBook();
+                    const path = epub.chapters[index].path;
+                    const line = bottom ? chunks.length - 1 : typeof target === "string"
+                        ? chapter.fragmentToLine[`${path}#${target}`] ?? 0 : findEpubPosition(chunks, target);
+                    if (bottom) reader.gotoPage(pageBreaks.length, "bottom", false);
+                    else if (line > 0) await reader.gotoLine(line, false, false);
+                    else reader.gotoPage(1, "top", false);
+                    if (signal.aborted || attempt !== generation) return false;
+                    if (!restoring && bookId) saveEpubPosition(bookId, chunks, line);
+                    return true;
+                } catch (error) {
+                    if (signal.aborted || attempt !== generation) return false;
+                    if (index < 0) throw error;
+                    notifyError(error);
+                    return false;
+                }
+            }
+            const noteCache = new Map();
+            const session = {
+                get index() { return index; },
+                chapters: epub.chapters, entries: epub.tocEntries, show, signal, dispose,
+                openLink({ path, fragment }) {
+                    const next = epub.chapters[index]?.path === path ? index : epub.chapters.findIndex(chapter => chapter.path === path);
+                    return show(next, fragment);
+                },
+                readFootnote(target) {
+                    if (!noteCache.has(target.key)) {
+                        if (noteCache.size >= 64) noteCache.delete(noteCache.keys().next().value);
+                        noteCache.set(target.key, (async () => {
+                            const note = await EpubConverter.readFootnote(epub, target, { signal, assetURL });
+                            if (!note) return null;
+                            const display = await FileHandler.#prepareDisplay({ metadata: { title: bookName, author },
+                                processedLines: [], titles: [], footnotes: [], footnoteMap: { [target.key]: note },
+                            }, file.name, signal);
+                            return display.footnoteMap[target.key];
+                        })().catch(error => { if (!signal.aborted) console.error(error); return null; }));
+                    }
+                    return noteCache.get(target.key);
+                },
+            };
+            let position = readEpubPosition(bookId);
+            const raw = readBookProgress(bookId, "position");
+            const legacy = readBookProgress(bookId, "line");
+            const migrate = raw === null && typeof legacy === "string" && /^[0-9]+$/.test(legacy)
+                && Number.isSafeInteger(Number(legacy)) && Number(legacy) > 0;
+            if (migrate) {
+                // Old releases count across the entire spine. Preserve that number for rollback.
+                // Do the one-time read without allocating images from chapters that will not render.
+                const flat = await EpubConverter.convert(file, undefined, { package: epub, signal, assetURL: () => "data:image/png;base64,AA==" });
+                const at = Number(legacy);
+                position = flat.htmlLines[at]?.sourcePosition ?? (at === flat.htmlLines.length - 1
+                    ? flat.htmlLines.findLast(line => line.sourcePosition)?.sourcePosition : null);
+            }
+            const start = position ? epub.chapters.findIndex(chapter =>
+                chapter.path === position.path && chapter.occurrence === position.occurrence) : -1;
+            await cbReg.go("updateUILanguage", { lang: getCurrentDisplayLanguage(), saveToLocalStorage: false });
+            signal.throwIfAborted();
+            if (!await show(Math.max(0, start), start >= 0 ? position : undefined, false, true)) return false;
+            signal.throwIfAborted();
+            if (migrate && readBookProgress(bookId, "position") === null && readBookProgress(bookId, "line") === legacy) {
+                writeBookProgress(bookId, "position", start >= 0 ? JSON.stringify(position) : "");
+            }
+            hideDropZone(false);
+            hideLoadingScreen(false);
+            showContent();
+            if (bookId) {
+                try {
+                    const { bookshelf } = await import("../bookshelf/bookshelf.js");
+                    signal.throwIfAborted();
+                    if (bookshelf.enabled) {
+                        const exists = await bookshelf.db.isBookExist(bookId);
+                        signal.throwIfAborted();
+                        if (exists) await bookshelf.db.updateEpubMetadata(bookId, epub.coverDataUrl, epub.metadata);
+                        else await bookshelf.db.putBook(bookId, file, true, false, {
+                            isEpub: true, coverDataUrl: epub.coverDataUrl, epubMeta: epub.metadata,
+                        });
+                    }
+                } catch (error) {
+                    signal.throwIfAborted();
+                    console.error(error);
+                    PopupManager.showNotification({ iconName: "ERROR", text: CONFIG.RUNTIME_VARS.STYLE.ui_notification_text_failedToSave });
+                }
+            }
+            signal.throwIfAborted();
+            FileHandler.markProcessingComplete();
+            FileHandler.markDBSaveComplete();
+            await cbReg.go("fileAfter");
+            signal.throwIfAborted();
+            return true;
+        } catch (error) {
+            if (signal.aborted) throw signal.reason;
+            dispose();
+            await resetUI();
+            if (this.#loadController?.signal !== signal) return false;
+            PopupManager.showNotification({ iconName: "ERROR",
+                text: `${CONFIG.RUNTIME_VARS.STYLE.ui_notification_text_epubInvalid} · ${error.message}` });
+            console.error(error);
+            return false;
+        }
+    }
+
     static async handleEpubFile(file, signal = FileHandler.beginLoad()) {
         signal.throwIfAborted();
         const metrics = {
@@ -1053,12 +1209,8 @@ export class FileHandler {
             footnotes: CONFIG.VARS.FOOTNOTES,
             footnoteMap: CONFIG.VARS.FOOTNOTE_MAP,
         };
-        const hookCtx = await hooks.run("file:afterProcess", {
-            bookData: bookDataSnapshot,
-            file: { name: CONFIG.VARS.FILENAME },
-        });
-        signal?.throwIfAborted();
-        if (hookCtx && hookCtx.bookData) {
+        const hookCtx = { bookData: await FileHandler.#prepareDisplay(bookDataSnapshot, CONFIG.VARS.FILENAME, signal) };
+        if (hookCtx.bookData) {
             if (hookCtx.bookData.processedLines) {
                 CONFIG.VARS.FILE_CONTENT_CHUNKS = hookCtx.bookData.processedLines;
             }
@@ -1079,4 +1231,10 @@ export class FileHandler {
             }
         }
     }
+    static async #prepareDisplay(bookData, name, signal) {
+        const result = await hooks.run("file:afterProcess", { bookData, file: { name } });
+        signal?.throwIfAborted();
+        return result?.bookData ?? bookData;
+    }
+
 }

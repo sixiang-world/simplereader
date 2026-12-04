@@ -10,6 +10,7 @@ export default [
     ignores: [
       "node_modules/",
       "dist/",
+      "tmp/.vite-browser-cache/", // Generated dependency copies from browser tests.
       "archive/",
       "build-tools/",
       "client/lib/",

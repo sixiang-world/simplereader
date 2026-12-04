@@ -25,6 +25,11 @@ self.onmessage = async ({ data: message }) => {
                             const store = tx.objectStore(storeName);
                             const key = record[store.keyPath];
                             const previous = await wrapRequest(store.get(key));
+                            if (data.patchExisting) {
+                                if (!previous) return false;
+                                await wrapRequest(store.put({ ...previous, ...record }));
+                                return true;
+                            }
                             if (data.assignBackupId) {
                                 if (!previous) throw new Error("Book removed during backup");
                                 if (previous.backupId) return false;

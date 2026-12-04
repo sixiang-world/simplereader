@@ -978,8 +978,8 @@ export function handleGlobalScrolling({ isScrolling = true, delay = 150, destroy
                 handleGlobalScrolling({ isScrolling: false, delay });
             }, delay);
         }
-        // Also hide footnotes
-        cbReg.go("footnotes:hide");
+        // A popup explicitly opened by a click stays up until the reader dismisses it.
+        cbReg.go("footnotes:hide", { passive: true });
     } else {
         CONFIG.VARS.IS_TOC_SCROLLING = false;
         if (CONFIG.VARS.TIPPY_INSTANCE) {
