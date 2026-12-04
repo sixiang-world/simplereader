@@ -33,6 +33,10 @@ The web reader loads the current chapter and its images on demand. Chapter links
 
 TXT and log books save a source line rather than relying on the current page number. Reopening after a font or pagination change returns to the same text. Old cached books rebuild their derived position data from the untouched original and keep legacy progress. Logs preserve indentation and blank physical lines.
 
+### Offline web reading
+
+Wait for **Ready for offline reading** before disconnecting. Reopen the same URL in the same browser profile to continue reading stored TXT and EPUB books. Updates wait until all reader tabs for that path are closed. See [offline deployment and retirement](docs/WEB-OFFLINE.md) for build, rollback and verification instructions.
+
 ### Local bookmarks
 
 Open **Bookmarks** at the bottom right and choose **Bookmark this position** to save the visible passage. TXT bookmarks survive pagination changes and EPUB bookmarks can jump between chapters. Same-name books keep separate bookmarks. Use Tab and Enter or Space to operate the controls. Anonymous reading does not expose or save bookmarks; library ZIP restore brings them back only when adding a missing book.

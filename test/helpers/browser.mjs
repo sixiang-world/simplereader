@@ -6,11 +6,18 @@ import { resolve, extname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
-const types = { '.html':'text/html', '.js':'text/javascript', '.mjs':'text/javascript', '.css':'text/css', '.json':'application/json', '.svg':'image/svg+xml', '.png':'image/png', '.woff2':'font/woff2' };
+const types = { '.html':'text/html', '.js':'text/javascript', '.mjs':'text/javascript', '.css':'text/css', '.json':'application/json', '.webmanifest':'application/manifest+json', '.svg':'image/svg+xml', '.png':'image/png', '.woff2':'font/woff2' };
 
-export async function launchBrowser() {
+function chromeOptions() {
     const executablePath = process.env.CHROMIUM_EXECUTABLE_PATH || ['/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/google-chrome'].find(existsSync);
-    return chromium.launch({ headless: true, ...(executablePath ? { executablePath } : {}), args: ['--no-sandbox'] });
+    return { headless: true, ...(executablePath ? { executablePath } : {}), args: ['--no-sandbox'] };
+}
+export async function launchBrowser() {
+    return chromium.launch(chromeOptions());
+}
+
+export async function launchBrowserProfile(profile, options = {}) {
+    return chromium.launchPersistentContext(profile, { ...chromeOptions(), ...options });
 }
 
 // Serve built output at both / and /reader/ to exercise a real subpath deployment.

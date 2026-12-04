@@ -23,6 +23,7 @@ import { defineConfig } from "vite";
 import { fileURLToPath } from "node:url";
 import { cpSync, existsSync, mkdirSync, statSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
+import { buildOfflineAssets } from "./build-tools/offline-build.mjs";
 
 /**
  * Post-build: copy files to dist/ that are loaded at runtime (classic <script>
@@ -53,7 +54,7 @@ export default defineConfig({
         {
             name: "postbuild-copy-lib",
             apply: "build",
-            closeBundle() {
+            writeBundle() {
                 var root = fileURLToPath(new URL("./", import.meta.url));
                 var distPath = fileURLToPath(new URL("./dist/", import.meta.url));
                 // ── Classic <script> libs and static data ──
@@ -111,6 +112,7 @@ export default defineConfig({
                 copyDir(root + "client/src/utils/base/", distPath + "client/src/utils/base/");
                 copyDir(root + "client/src/config/", distPath + "client/src/config/");
                 copyDir(root + "shared/", distPath + "shared/");
+                buildOfflineAssets(root, distPath);
             },
         },
     ],

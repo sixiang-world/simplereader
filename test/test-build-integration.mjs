@@ -17,6 +17,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { createHash } from "node:crypto";
 
 let passed = 0;
 let failed = 0;
@@ -109,6 +110,31 @@ test("dist/client/src/modules/file/file-processor-worker.js exists", () => {
 
 test("dist/shared/ directory exists (worker dependencies)", () => {
     assert.ok(fs.existsSync(path.join(DIST, "shared")), "shared/ missing in dist/");
+});
+
+test("offline build stamps one matching ID with the necessary resources only", () => {
+    const data = JSON.parse(fs.readFileSync(path.join(DIST, "reader-offline-assets.json"), "utf8"));
+    assert.match(data.build, /^[0-9a-f]{20}$/);
+    const html = fs.readFileSync(path.join(DIST, "index.html"), "utf8");
+    assert.ok(html.includes(`name="reader-build" content="${data.build}"`));
+    assert.equal([...html.matchAll(/name="reader-build"/g)].length, 1);
+    assert.ok(html.includes('href="./manifest.webmanifest"'));
+    const manifest = JSON.parse(fs.readFileSync(path.join(DIST, "manifest.webmanifest"), "utf8"));
+    assert.deepEqual([manifest.id, manifest.scope, manifest.start_url], ["./", "./", "./"]);
+    assert.ok(manifest.icons.every(icon => !icon.src.startsWith("/")));
+    const paths = data.required.map(entry => entry.path);
+    for (const path of ["client/src/modules/database/db-worker.js", "client/src/modules/file/file-processor-worker.js",
+        "client/src/utils/helpers/worker.js", "shared/core/text/source-position.js", "client/lib/opencc/full.js"]) {
+        assert.ok(paths.includes(path), path);
+    }
+    assert.ok(paths.some(path => /assets\/epub-archive-worker.*\.js$/.test(path)));
+    assert.ok(paths.some(path => /assets\/search-worker.*\.js$/.test(path)));
+    assert.ok(paths.some(path => /_sub.*\.woff2$/.test(path)));
+    assert.ok(!paths.some(path => /local-wenkai|LXGWWenKaiScreen\//.test(path)));
+    assert.ok(data.bytes < 6 * 1024 * 1024, "optional fonts must not be required");
+    for (const entry of data.required) {
+        assert.equal(createHash("sha256").update(fs.readFileSync(path.join(DIST, entry.path))).digest("hex"), entry.sha256, entry.path);
+    }
 });
 
 console.log("\nbuild integration — Production minification\n");

@@ -27,6 +27,7 @@ import { FileHandler } from "./modules/file/file-handler.js";
 import { SidebarSplitView } from "./components/sidebar-splitview.js";
 import { registerT2SHook } from "./core/t2s.js";
 import { createFrameScheduler, startBackgroundTask, withFontDeadline } from "./core/background-tasks.js";
+import { setupOfflineApp } from "./core/offline-app.js";
 import {
     isVariableDefined,
     removeHashbang,
@@ -185,6 +186,7 @@ onReady(() => {
     if (window.consoleTime) console.time("[time] Setup Event Listeners");
     setupDarkModeToggleListener();
     setupDropzoneListeners();
+    startBackgroundTask(() => setupOfflineApp(document.getElementById("reader-offline-status")));
     setupUIEventListeners();
     if (window.consoleTime) console.timeEnd("[time] Setup Event Listeners");
 
@@ -479,6 +481,13 @@ function setupDropzoneListeners() {
     if (isVariableDefined(dropzone) && isVariableDefined(overlay)) {
         // Double click to open file selector
         dropzone.addEventListener("dblclick", openFileSelector);
+        const choose = document.getElementById("open-reader-files");
+        choose?.addEventListener("click", openFileSelector);
+        if (choose) {
+            const refresh = () => { choose.textContent = getComputedStyle(document.documentElement).getPropertyValue("--ui_open_reader_files").trim(); };
+            new MutationObserver(refresh).observe(document.documentElement, { attributes: true, attributeFilter: ["data-lang"] });
+            refresh();
+        }
 
         // Drag and drop events
         window.addEventListener("dragenter", (event) => {

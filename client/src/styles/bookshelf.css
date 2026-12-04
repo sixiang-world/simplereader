@@ -623,3 +623,20 @@
     margin: 0.25rem;
     pointer-events: auto;
 }
+
+#open-reader-files, #reader-offline-status {
+    position: absolute;
+    z-index: 2001;
+    inset-inline-start: 50%;
+    transform: translateX(-50%);
+}
+
+#open-reader-files { bottom: 3.75rem; min-height: 44px; padding-inline: .75rem; }
+#reader-offline-status {
+    bottom: 0;
+    margin: 0;
+    max-width: 90%;
+    color: var(--fontInfoColor);
+    text-align: center;
+    pointer-events: none;
+}
