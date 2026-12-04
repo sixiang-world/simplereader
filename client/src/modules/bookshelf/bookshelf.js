@@ -504,6 +504,8 @@ export const bookshelf = {
             e.originalEvent.stopPropagation();
 
             this.removeBook(bookInfo.name, () => {
+                // Clear immediately after the deletion commits, not after the UI animation.
+                removeHistory(bookInfo.name);
                 let b = $(e.currentTarget).parents(".book");
                 b.fadeOut(300, () => {
                     b.remove();
@@ -518,13 +520,6 @@ export const bookshelf = {
                     // setIsFromLocal(bookInfo.name, false);
                     // bookInfo.isFromLocal = false;
 
-                    // If the book is neither from local nor on server, remove it from history
-                    // if (!bookInfo.isFromLocal && !bookInfo.isOnServer) {
-                    //     removeHistory(bookInfo.name);
-                    // }
-
-                    // Remove the book from history
-                    removeHistory(bookInfo.name);
                 });
                 // b.animate({width: 0, opacity: 0}, 500, () => b.remove());
 
@@ -1013,8 +1008,10 @@ export const bookshelf = {
                     const promises = allBooks.map(
                         (book) =>
                             new Promise((resolve) => {
-                                this.removeBook(book.name, resolve);
-                                removeHistory(book.name);
+                                this.removeBook(book.name, () => {
+                                    removeHistory(book.name);
+                                    resolve();
+                                });
                             })
                     );
 

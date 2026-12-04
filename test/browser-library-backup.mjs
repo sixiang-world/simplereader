@@ -16,6 +16,7 @@ await withBrowserTest(async ({ browser, baseURL, productionURL }) => {
             for (const [id, text, line] of [['same.txt', 'original one', 4], ['book:' + 'a'.repeat(32), 'original one', 7]]) {
                 await bookshelf.db.putBook(id, new File([text], 'same.txt', { type: 'text/plain' }));
                 writeBookProgress(id, 'line', line);
+                writeBookProgress(id, 'position', JSON.stringify({ version: 1, kind: 'txt', line, signature: 'ab0' }));
                 writeBookProgress(id, 'bookmarks', JSON.stringify([{ id: 'synthetic-' + line }]));
             }
             async function takeSnapshot() {
@@ -95,17 +96,45 @@ await withBrowserTest(async ({ browser, baseURL, productionURL }) => {
             await ui.waitForSelector('#library-backup-controls button');
             if (await changelog.isVisible()) { await ui.keyboard.press('Escape'); await changelog.waitFor({ state: 'hidden' }); }
             const controls = ui.locator('#library-backup-controls');
-            const chooser = ui.waitForEvent('filechooser');
-            await controls.locator('button').nth(1).click();
-            await (await chooser).setFiles({ name: 'books.zip', mimeType: 'application/zip', buffer: Buffer.from(bytes[0]) });
             const dialog = ui.locator('.library-backup-dialog');
-            await dialog.getByRole('status').getByText(/(?:Added|新增) 2.*(?:Skipped|跳过) 0/i).waitFor();
-            await dialog.locator('button').first().click();
-            const repeat = ui.waitForEvent('filechooser');
-            await controls.locator('button').nth(1).click();
-            await (await repeat).setFiles({ name: 'later-book-backup.zip', mimeType: 'application/zip', buffer: Buffer.from(bytes[1]) });
-            await dialog.getByRole('status').getByText(/(?:Skipped|跳过) 2.*(?:unchanged|保持不变)/i).waitFor();
-            await dialog.locator('button').first().click();
+            async function restoreArchive(snapshot, summary) {
+                const chooser = ui.waitForEvent('filechooser');
+                await controls.locator('button').nth(1).click();
+                await (await chooser).setFiles({ name: 'books.zip', mimeType: 'application/zip', buffer: Buffer.from(snapshot) });
+                await dialog.getByRole('status').getByText(summary).waitFor();
+                await dialog.locator('button').first().click();
+                await dialog.waitFor({ state: 'detached' });
+            }
+            await restoreArchive(bytes[0], /(?:Added|新增) 2.*(?:Skipped|跳过) 0/i);
+            await restoreArchive(bytes[1], /(?:Skipped|跳过) 2.*(?:unchanged|保持不变)/i);
+            const bookId = 'book:' + 'a'.repeat(32);
+            const keys = ['line', 'position', 'bookmarks'].map(field => 'simplereader:book:' + encodeURIComponent(bookId) + ':' + field);
+            const book = ui.locator(`.book[data-book-id="${bookId}"]`);
+            const readState = () => ui.evaluate(keys => keys.map(key => localStorage.getItem(key)), keys);
+            const saved = await readState();
+            assert.equal(saved[0], '7');
+            assert.match(saved[1], /"line":7/);
+            assert.match(saved[2], /synthetic-7/);
+            // Create the same storage values as clearing reading data without removing the book.
+            await ui.evaluate(keys => keys.forEach(key => localStorage.setItem(key, '')), keys);
+            await restoreArchive(bytes[0], /(?:Skipped|跳过) 2.*(?:unchanged|保持不变)/i);
+            assert.deepEqual(await readState(), ['', '', ''], 'an existing book keeps the cleared state');
+
+            await book.locator('.cover-container').hover();
+            await book.locator('.delete-btn').click();
+            await book.waitFor({ state: 'detached' });
+            assert.deepEqual(await readState(), ['', '', '']);
+            await restoreArchive(bytes[0], /(?:Added|新增) 1.*(?:Skipped|跳过) 1/i);
+            await book.waitFor();
+            assert.deepEqual(await readState(), saved, 'delete then restore should recover saved position and bookmarks');
+
+            await ui.locator('.booklist-remove-all').click();
+            await ui.locator('.custom-popup-confirm-btn').click();
+            await ui.locator('.book[data-book-id]').first().waitFor({ state: 'detached' });
+            assert.deepEqual(await readState(), ['', '', '']);
+            await restoreArchive(bytes[0], /(?:Added|新增) 2.*(?:Skipped|跳过) 0/i);
+            await book.waitFor();
+            assert.deepEqual(await readState(), saved, 'clear shelf then restore should recover saved position and bookmarks');
             await ui.locator('.book[data-book-id]').nth(1).waitFor();
             await controls.locator('button').first().click();
             const download = ui.waitForEvent('download');

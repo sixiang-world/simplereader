@@ -133,7 +133,7 @@ export async function restoreLibraryVolume(db, file) {
                 restoredProgress, is_epub: book.epub, isEastern: book.eastern, isFromLocal: true, processed: false,
             });
             if (added) {
-                seedRestoredBookProgress(name, restoredProgress);
+                seedRestoredBookProgress(name, restoredProgress, { newlyInserted: true });
                 report.added++;
             } else {
                 report.skipped++;

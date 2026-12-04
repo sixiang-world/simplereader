@@ -18,11 +18,15 @@ export function readBookProgress(bookId, field) {
     return null;
 }
 
-export function seedRestoredBookProgress(bookId, restoredProgress) {
+export function seedRestoredBookProgress(bookId, restoredProgress, { newlyInserted = false } = {}) {
     if (!restoredProgress || !bookId) return;
     for (const field of progressFields) {
         try {
-            if (Object.hasOwn(restoredProgress, field) && localStorage.getItem(key(bookId, field)) === null) {
+            if (!Object.hasOwn(restoredProgress, field)) continue;
+            const current = localStorage.getItem(key(bookId, field));
+            // Only a committed INSERT can retire a tombstone left by deleting this book.
+            // Opening a book already in the shelf must keep intentionally cleared state.
+            if (current === null || (newlyInserted && current === "")) {
                 writeBookProgress(bookId, field, restoredProgress[field]);
             }
         } catch {
