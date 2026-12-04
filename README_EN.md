@@ -33,6 +33,10 @@ The web reader loads the current chapter and its images on demand. Chapter links
 
 TXT and log books save a source line rather than relying on the current page number. Reopening after a font or pagination change returns to the same text. Old cached books rebuild their derived position data from the untouched original and keep legacy progress. Logs preserve indentation and blank physical lines.
 
+### Local bookmarks
+
+Open **Bookmarks** at the bottom right and choose **Bookmark this position** to save the visible passage. TXT bookmarks survive pagination changes and EPUB bookmarks can jump between chapters. Same-name books keep separate bookmarks. Use Tab and Enter or Space to operate the controls. Anonymous reading does not expose or save bookmarks; library ZIP restore brings them back only when adding a missing book.
+
 ### Web library backup and restore
 
 Choose **Export library** on the shelf and download every ZIP volume. A volume holds up to 256 originals and 128 MiB of original bytes. An individual original larger than 128 MiB blocks export before the first download; save it separately. On the destination shelf choose **Restore library**, import each volume, and open a restored book. The unencrypted archive contains originals and any saved reading progress, source positions and bookmarks, not global settings or custom fonts.

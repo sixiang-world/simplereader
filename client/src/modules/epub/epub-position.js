@@ -1,29 +1,41 @@
 import { readBookProgress, writeBookProgress } from "../../core/book-progress.js";
 
-export function readEpubPosition(bookId) {
-    try {
-        const p = JSON.parse(readBookProgress(bookId, "position") || "null");
-        return p?.version === 1 && p.kind === "epub" && typeof p.path === "string" && p.path &&
-            Number.isSafeInteger(p.occurrence) && p.occurrence >= 0 && Number.isSafeInteger(p.block) && p.block >= 0 &&
-            typeof p.signature === "string" && /^[0-9a-f]{1,8}$/.test(p.signature) &&
-            (p.fragment === undefined || typeof p.fragment === "string") ? p : null;
-    } catch {
-        return null;
-    }
+export function parseEpubPosition(p) {
+    return p?.version === 1 && p.kind === "epub" && typeof p.path === "string" && p.path &&
+        Number.isSafeInteger(p.occurrence) && p.occurrence >= 0 && Number.isSafeInteger(p.block) && p.block >= 0 &&
+        typeof p.signature === "string" && /^[0-9a-f]{1,8}$/.test(p.signature) &&
+        (p.fragment === undefined || typeof p.fragment === "string") ? p : null;
 }
 
-export function findEpubPosition(chunks, saved) {
-    if (!saved) return 0;
-    const sameChapter = ({ sourcePosition: p }) => p?.kind === "epub" && p.path === saved.path && p.occurrence === saved.occurrence;
+export function readEpubPosition(bookId) {
+    try { return parseEpubPosition(JSON.parse(readBookProgress(bookId, "position") || "null")); }
+    catch { return null; }
+}
+
+function sameChapter(p, saved) {
+    return p?.kind === "epub" && p.path === saved.path && p.occurrence === saved.occurrence;
+}
+
+export function resolveEpubPosition(chunks, saved) {
+    if (!saved) return null;
     const match = chunks.findIndex(chunk => {
-        const p = chunk.sourcePosition;
-        return sameChapter(chunk) && (saved.fragment && p.fragment === saved.fragment ||
+        const p = chunk?.sourcePosition;
+        return sameChapter(p, saved) && (saved.fragment && p.fragment === saved.fragment ||
             p.block === saved.block && p.signature === saved.signature);
     });
     if (match >= 0) return match;
-    const signatures = chunks.flatMap((chunk, index) =>
-        sameChapter(chunk) && chunk.sourcePosition.signature === saved.signature ? [index] : []);
-    return signatures.length === 1 ? signatures[0] : Math.max(0, chunks.findIndex(sameChapter));
+    const signatures = chunks.flatMap((chunk, index) => {
+        const p = chunk?.sourcePosition;
+        return sameChapter(p, saved) && p.signature === saved.signature ? [index] : [];
+    });
+    return signatures.length === 1 ? signatures[0] : null;
+}
+
+export function findEpubPosition(chunks, saved) {
+    // An ordinary reopen may start the saved chapter if its exact paragraph
+    // changed. A bookmark explicitly requested by the reader never falls back.
+    return resolveEpubPosition(chunks, saved) ??
+        (saved ? Math.max(0, chunks.findIndex(chunk => sameChapter(chunk?.sourcePosition, saved))) : 0);
 }
 
 export function saveEpubPosition(bookId, chunks, index) {

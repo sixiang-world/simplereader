@@ -374,7 +374,9 @@ export class EpubConverter {
         for (const itemref of spineItems) {
             const idref = itemref.getAttribute("idref");
             if (idref && manifest[idref]) {
-                spine.push(manifest[idref]);
+                // A manifest resource can appear more than once. Each itemref
+                // owns its own occurrence, even when both resolve to one path.
+                spine.push({ ...manifest[idref] });
             }
         }
 

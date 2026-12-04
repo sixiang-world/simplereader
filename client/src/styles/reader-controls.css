@@ -300,3 +300,42 @@
     min-block-size: 1.4em;
     margin-block-start: .3em;
 }
+
+#reader-bookmarks {
+    --bookmark-inset: calc(var(--ui_btnGap, 1rem) + var(--ui_scrollBarWidth, 0px) +
+        var(--ui_btnOffset, 0px) + max(2rem, var(--ui_btnSize, 1.5rem)) + .65rem);
+    position: fixed;
+    inset-inline-end: var(--bookmark-inset);
+    inset-block-end: max(2.9rem, env(safe-area-inset-bottom));
+    z-index: 900;
+    box-sizing: border-box;
+    max-inline-size: min(23rem, calc(100vw - var(--bookmark-inset) - .65rem));
+    color: var(--fontColor);
+    background: var(--bgColor);
+    border: 1px solid var(--borderColor);
+    border-radius: .55rem;
+    padding: .35rem .55rem;
+    font: 1rem var(--fontFamily_ui);
+}
+
+#reader-bookmarks summary { cursor: pointer; padding: .3rem .2rem; }
+#reader-bookmarks button { font: inherit; min-block-size: 2rem; overflow-wrap: anywhere; }
+#reader-bookmarks [role=status] { margin: .3rem 0; }
+
+#reader-bookmarks ul {
+    max-block-size: min(40vh, 15rem);
+    overflow: auto;
+    overscroll-behavior: contain;
+    list-style: none;
+    margin: .4rem 0 0;
+    padding: 0 .1rem;
+}
+
+#reader-bookmarks li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: .45rem;
+    margin-block-end: .45rem;
+}
+
+#reader-bookmarks li button:first-child { text-align: start; }
