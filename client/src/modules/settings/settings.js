@@ -824,14 +824,6 @@ const settings = {
             document.getElementById("config-share-url-copy-btn"),
             lang
         );
-        for (const action of ["export", "import"]) {
-            const button = document.getElementById(`settings-file-${action}`);
-            if (button) {
-                button.textContent = getComputedStyle(document.documentElement)
-                    .getPropertyValue(`--ui_settings_file_${action}`).trim().replace(/^"|"$/g, "");
-            }
-        }
-
         if (consoleLog) {
             console.log(`Language set to "${lang}".`);
         }

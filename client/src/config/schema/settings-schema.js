@@ -610,15 +610,11 @@ const MENU_SCHEMA = [
                 items: ["t2s_enabled"],
             },
             {
-                section: "setting_separator_settings_file",
-                order: 5,
-                items: ["__settings_file"],
-            },
-            {
                 section: "setting_separator_share",
                 order: 6,
                 items: ["__config_share_url"],
             },
+            { order: 7, items: ["__settings_file"] },
         ],
     },
     {

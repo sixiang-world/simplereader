@@ -170,6 +170,9 @@ export class SettingsMenu {
         const style = getComputedStyle(document.documentElement);
         this.settingsMenu.querySelector("#settings-heading").textContent = style.getPropertyValue("--ui_tooltip_settings").trim();
         this.settingsMenu.querySelector("#settings-close").setAttribute("aria-label", style.getPropertyValue("--ui_library_backup_close").trim());
+        for (const el of this.settingsMenu.querySelectorAll("[data-config-label]")) {
+            el.textContent = style.getPropertyValue(el.dataset.configLabel).trim().replace(/^"|"$/g, "");
+        }
         for (const button of this.settingsMenu.querySelectorAll(".tab-button")) {
             const label = style.getPropertyValue("--ui_setting_tab_" + button.dataset.tab.replaceAll("-", "_")).trim().replace(/^"|"$/g, "");
             if (label) button.setAttribute("aria-label", label);
@@ -832,24 +835,33 @@ export class SettingsMenu {
     }
 
     #createSettingsFileItem() {
-        const wrapper = document.createElement("div");
+        const wrapper = document.createElement("section");
         wrapper.className = "settings-file-actions";
+        wrapper.setAttribute("aria-labelledby", "config-file-heading");
+        const heading = document.createElement("h2");
+        heading.id = "config-file-heading";
+        heading.dataset.configLabel = "--ui_separator_settings_file";
+        const description = document.createElement("p");
+        description.dataset.configLabel = "--ui_settings_file_summary";
+        const buttons = document.createElement("div");
+        buttons.className = "config-file-buttons";
         const file = document.createElement("input");
         file.type = "file";
         file.accept = ".json,application/json";
         file.hidden = true;
 
-        const status = document.createElement("span");
+        const status = document.createElement("p");
+        status.className = "config-file-status";
         status.role = "status";
         const setStatus = (key) => {
+            status.dataset.configLabel = key;
             status.textContent = getComputedStyle(status).getPropertyValue(key).trim().replace(/^"|"$/g, "");
         };
 
         const exportButton = document.createElement("button");
         exportButton.type = "button";
         exportButton.id = "settings-file-export";
-        exportButton.textContent = getComputedStyle(document.documentElement)
-            .getPropertyValue("--ui_settings_file_export").trim().replace(/^"|"$/g, "");
+        exportButton.dataset.configLabel = "--ui_settings_file_export";
         exportButton.addEventListener("click", () => {
             const url = URL.createObjectURL(new Blob([this.settingsObj.exportSettingsFile()], { type: "application/json" }));
             const link = document.createElement("a");
@@ -862,8 +874,7 @@ export class SettingsMenu {
         const importButton = document.createElement("button");
         importButton.type = "button";
         importButton.id = "settings-file-import";
-        importButton.textContent = getComputedStyle(document.documentElement)
-            .getPropertyValue("--ui_settings_file_import").trim().replace(/^"|"$/g, "");
+        importButton.dataset.configLabel = "--ui_settings_file_import";
         importButton.addEventListener("click", () => file.click());
         file.addEventListener("change", async () => {
             if (!file.files[0]) return;
@@ -876,7 +887,8 @@ export class SettingsMenu {
                 file.value = "";
             }
         });
-        wrapper.append(exportButton, importButton, file, status);
+        buttons.append(exportButton, importButton);
+        wrapper.append(heading, description, buttons, file, status);
         return wrapper;
     }
 

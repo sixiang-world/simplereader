@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { withBrowserTest } from "./helpers/browser.mjs";
 
 await withBrowserTest(async ({ browser, baseURL }) => {
@@ -26,6 +27,26 @@ await withBrowserTest(async ({ browser, baseURL }) => {
     await page.locator("#setting-tab-general").click();
     await page.getByRole("button", { name: "Export settings", exact: true }).waitFor({ state: "visible" });
     await page.getByRole("button", { name: "Import settings", exact: true }).waitFor({ state: "visible" });
+    const card = page.locator("#general > .settings-file-actions:last-child");
+    const exportConfig = card.getByRole("button", { name: "Export settings", exact: true });
+    const importConfig = card.getByRole("button", { name: "Import settings", exact: true });
+    assert.equal(await exportConfig.count(), 1);
+    assert.equal(await importConfig.count(), 1);
+    const downloaded = page.waitForEvent("download");
+    await exportConfig.click();
+    const download = await downloaded;
+    assert.equal(download.suggestedFilename(), "simplereader-settings.json");
+    const backup = await readFile(await download.path());
+    assert.equal(JSON.parse(backup.toString()).format, "simplereader-settings");
+    const progress = page.locator("#setting_show_line_numbers");
+    const before = await progress.isChecked();
+    await page.locator("label[for='setting_show_line_numbers']").click();
+    assert.notEqual(await progress.isChecked(), before);
+    const choose = page.waitForEvent("filechooser");
+    await importConfig.click();
+    await (await choose).setFiles({ name: download.suggestedFilename(), mimeType: "application/json", buffer: backup });
+    await card.getByRole("status").getByText("Settings imported").waitFor();
+    assert.equal(await progress.isChecked(), before);
     const actual = await page.evaluate(async () => {
         const { settings } = await import("/client/src/modules/settings/settings.js");
         const { hooks } = await import("/client/src/core/hooks.js");
