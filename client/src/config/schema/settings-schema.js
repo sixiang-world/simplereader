@@ -433,7 +433,7 @@ const SETTINGS_SCHEMA = [
         label: "setting_epub_chapter_mode",
         note: true,
         bind: "CONFIG.CONST_CONFIG.EPUB_CHAPTER_MODE",
-        default: false,
+        default: CONFIG.CONST_CONFIG.EPUB_CHAPTER_MODE_DEFAULT,
         persist: true,
     },
     {
