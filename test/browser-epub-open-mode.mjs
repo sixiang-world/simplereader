@@ -96,6 +96,28 @@ async function atPassage(page, word) {
     }), word);
 }
 
+async function chapterNavigation(page) {
+    const panel = page.locator('#reader-bookmarks');
+    await panel.locator('summary').waitFor({ state: 'visible' });
+    const mergedNavigation = panel.locator('#reader-navigation-panel');
+    if (await mergedNavigation.count() && !(await panel.evaluate(el => el.open))) {
+        await panel.locator('summary').click();
+    }
+    const navigation = page.locator('.epub-chapter-nav');
+    await navigation.waitFor({ state: 'visible' });
+    return navigation;
+}
+
+async function assertCurrentChapter(page, index) {
+    const nav = await chapterNavigation(page);
+    assert.equal(await nav.locator('[aria-current=location]').getAttribute('data-epub-chapter'), String(index));
+    const panel = page.locator('#reader-bookmarks');
+    if (await panel.locator('#reader-navigation-panel').count()) {
+        assert.equal(await page.locator('#content').getAttribute('data-epub-chapter'), String(index));
+        await panel.locator('summary').click();
+    }
+}
+
 async function addBookmark(page) {
     const panel = page.locator('#reader-bookmarks');
     if (!(await panel.evaluate(el => el.open))) await panel.locator('summary').click();
@@ -185,7 +207,7 @@ await withBrowserTest(async ({ browser, productionURL }) => {
         await atPassage(page, middle);
         const resumedReads = await workerReads(page);
         assert.ok(resumedReads.includes('OPS/b.xhtml') && !resumedReads.includes('OPS/a.xhtml'), 'from a whole-book anchor only the current chapter loads');
-        await page.locator('.epub-chapter-nav [data-epub-chapter="2"]').click();
+        await (await chapterNavigation(page)).locator('[data-epub-chapter="2"]').click();
         await text(page, repeated).waitFor();
         await waitPosition(page, id, 'OPS/a.xhtml', 1);
         assert.equal(Number(await field(page, id, 'line')), originalWholeLine, 'chapter mode must not overwrite the old flat line');
@@ -194,7 +216,7 @@ await withBrowserTest(async ({ browser, productionURL }) => {
         assert.equal(fromBoth[1].position.occurrence, 1);
 
         await options(page, false, true);
-        assert.equal(await page.locator('.epub-chapter-nav [aria-current=location]').getAttribute('data-epub-chapter'), '2');
+        await assertCurrentChapter(page, 2);
         await shelf(page);
         await boot(page, url);
         await options(page, false, false);
@@ -217,7 +239,7 @@ await withBrowserTest(async ({ browser, productionURL }) => {
         assert.deepEqual(await shelfRows(page), { originals: [{ id, name: file, sha: createHash('sha256').update(bytes).digest('hex') }], processed: [{ id, fields: ['encoding', 'name'] }] });
         await open(page, id);
         await atPassage(page, repeated);
-        assert.equal(await page.locator('.epub-chapter-nav [aria-current=location]').getAttribute('data-epub-chapter'), '2');
+        await assertCurrentChapter(page, 2);
         await jumpBookmark(page, 0);
         await atPassage(page, middle);
         await waitPosition(page, id, 'OPS/b.xhtml', 0);
