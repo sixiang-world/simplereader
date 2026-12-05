@@ -395,17 +395,33 @@
 .reader-navigation-panel li button:first-child { text-align: start; }
 
 @media (max-width: 500px) {
-    .reader-toolbar-button { min-inline-size: 44px; min-block-size: 44px; }
+    :root {
+        --reader-mobile-touch-size: 44px;
+        --reader-mobile-toolbar-clearance: calc(var(--ui_btnGap) + var(--ui_scrollBarWidth) + var(--ui_btnOffset) +
+            var(--reader-mobile-touch-size) + .4rem);
+    }
+    .reader-toolbar-button {
+        min-inline-size: var(--reader-mobile-touch-size);
+        min-block-size: var(--reader-mobile-touch-size);
+    }
     .reader-navigation-panel,
     #searchDlg { inset-block-end: max(.65rem, env(safe-area-inset-bottom)); }
     .reader-navigation-panel {
-        --reader-panel-edge: calc(var(--ui_btnGap) + var(--ui_scrollBarWidth) + var(--ui_btnOffset) + 44px + .4rem);
-        inset-inline-end: var(--reader-panel-edge);
-        inline-size: min(26rem, calc(100% - var(--reader-panel-edge) - .65rem));
+        inset-inline-end: var(--reader-mobile-toolbar-clearance);
+        inline-size: min(26rem, calc(100% - var(--reader-mobile-toolbar-clearance) - .65rem));
     }
     .reader-navigation-panel button,
     #searchDlg :is(button, .search-txt) { min-block-size: 44px; }
     #searchDlg { padding: .7rem; z-index: 1006; }
     #searchDlg .search-txt { font-size: 1rem; }
-    [data-reader-epub-menu] #content { padding-inline: 1rem max(2rem, 11vw); }
+    [data-reader-epub-menu] #content { padding-inline-start: 1rem; }
+    /* The fixed toolbar sits on top of the reader, not beside its scroll box.
+       Reserve the whole hit target, not just the width of an icon. */
+    :root #content {
+        padding-inline-end: max(
+            var(--reader-mobile-toolbar-clearance),
+            calc(var(--sidebar-splitview-margin-width) +
+                max(calc((100% - var(--sidebar-splitview-content-inner-width) + 1rem) / 2 + 1rem), 1rem))
+        );
+    }
 }

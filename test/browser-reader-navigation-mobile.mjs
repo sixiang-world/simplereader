@@ -49,7 +49,7 @@ await withBrowserTest(async ({ browser, productionURL }) => {
     const chapters = page.locator('.epub-chapter-nav');
     const bookmarks = page.locator('#reader-bookmarks');
     try {
-        await page.goto(productionURL + '/reader/?ui_language=en');
+        await page.goto(productionURL + '/reader/?ui_language=en&epub_chapter_mode=true');
         await page.waitForFunction(() => document.querySelector('#dropzone-text')?.classList.contains('dropzone-text-text'));
         const changelog = page.locator('.changelog-popup');
         if (await changelog.isVisible()) await page.keyboard.press('Escape');
