@@ -4,6 +4,18 @@ All notable changes to this project will be documented in this file.
 
 ---
 
+## [2.7.0] — 2026-12-06
+
+- Windows 桌面开书：在 Edge 或 Chrome 中把易笺安装为应用后，可从资源管理器的「打开方式」选择易笺。把它设为 EPUB 默认应用后即可双击开书；不会接管 TXT。
+- 再打开一本 EPUB 时会优先复用当前窗口，沿用整本或按章设置。新书准备好才切换；如果文件损坏或无法读取，原书仍可继续读。
+- 「设置 → 综合设置」最底部显示「离线阅读已就绪」后，断网也能从资源管理器打开一本从未导入过的本地 EPUB，无须先把书加入书库。
+
+**English**
+
+- Open EPUBs from Windows File Explorer: install SimpleReader as an app in Edge or Chrome and choose it under Open with. Set it as your default EPUB app for double-click opening. TXT associations are unchanged.
+- Opening another EPUB normally reuses the current window and respects your whole-book or chapter setting. The reader switches only when the new book is ready; if it cannot read the file, the current book stays open.
+- Once the bottom of Settings → General says that offline reading is ready, File Explorer can open a local EPUB even offline. The book does not have to be in your library first.
+
 ## [2.6.0] — 2026-12-05
 
 - 「设置 → 综合设置」底部新增「备份与迁移」。书库 ZIP 保存原书、阅读进度和书签，恢复只补上缺失的书，不覆盖已有记录；字体、主题等设置通过旁边的 JSON 单独导入和导出。
