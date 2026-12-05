@@ -145,45 +145,43 @@ To Offset the anchor link to clear fixed header
     box-sizing: border-box; */
     /* transition: var(--darkMode_animation); */
 }
+/* The logo and chooser share one layout in both empty and populated shelves.
+   Keep their relative positions in flow, including on short desktop windows. */
+#dropzone-content-wrapper {
+    --dropzone-room: 100dvh;
+    position: absolute;
+    top: var(--ui_dropZoneImgTop);
+    inset-inline: .75rem;
+    transform: translateY(-50%);
+    display: grid;
+    justify-items: center;
+    gap: .45rem;
+}
+#dropzone-content-wrapper:has(.dropzone-img-custom) {
+    --dropzone-room: calc(var(--ui_dropZoneImgText_scaleFactor) * 100dvh);
+    /* With books, center the mark inside the area above the shelf. */
+    top: calc(var(--ui_dropZoneImgText_scaleFactor) * var(--ui_dropZoneImgTop));
+}
 #dropzone-img {
+    width: var(--dropzone-logo-size);
+    height: auto;
+    aspect-ratio: 1;
     visibility: visible;
     z-index: 1000;
-    position: absolute;
-    left: var(--ui_dropZoneImgLeft);
-    -webkit-transform: translate(-50%, -50%);
-    transform: translate(-50%, -50%);
-    margin: auto;
-    /* convert to var(--mainColor_active) */
-    /* filter: var(--mainColor_active_filter); */
-    /* convert to var(--mainColor_inactive) */
-    /* filter: var(--mainColor_inactive_filter); */
-    /* convert to var(--fontInfoColor) */
     filter: var(--toGray_filter);
-    transition: all 0.2s ease-in-out;
     pointer-events: none;
 }
 .dropzone-img-default {
-    top: calc(var(--ui_dropZoneImgTop) - var(--ui_dropZoneTextSize) * 1.5);
-    width: var(--ui_dropZoneImgSize);
-    height: var(--ui_dropZoneImgSize);
+    --dropzone-logo-size: min(var(--ui_dropZoneImgSize), 72dvh, 85vw);
 }
 .dropzone-img-custom {
-    top: calc(
-        var(--ui_dropZoneImgText_scaleFactor) * var(--ui_dropZoneImgTop) - var(--ui_dropZoneTextSize_max) *
-            (var(--ui_dropZoneImgText_lineNumber) - 0.5)
-    );
-    width: var(--ui_dropZoneImgSize_max);
-    height: var(--ui_dropZoneImgSize_max);
+    --dropzone-logo-size: min(var(--ui_dropZoneImgSize_max), max(1.75rem, calc(var(--dropzone-room) - 3.5rem)));
 }
 #open-reader-files {
-    position: absolute;
     z-index: 1000;
-    left: var(--ui_dropZoneTextLeft);
-    top: calc(var(--ui_dropZoneTextTop) + var(--ui_dropZoneImgSize) / 4.5);
-    transform: translate(-50%, -50%);
     box-sizing: border-box;
     inline-size: max-content;
-    max-inline-size: calc(100% - 2rem);
+    max-inline-size: 100%;
     min-block-size: 44px;
     padding: 0 .5rem;
     border: 0;
@@ -192,9 +190,6 @@ To Offset the anchor link to clear fixed header
     background: transparent;
     font: 700 1em var(--fontFamily_ui);
     cursor: pointer;
-}
-#open-reader-files:has(.dropzone-text-custom) {
-    top: calc(var(--ui_dropZoneImgText_scaleFactor) * var(--ui_dropZoneTextTop) + var(--ui_dropZoneImgSize_max) / 2.25);
 }
 #open-reader-files:focus-visible,
 #open-library-management:focus-visible {
@@ -214,40 +209,8 @@ To Offset the anchor link to clear fixed header
 
 @media (max-width: 500px) {
     html, body { min-height: 0; }
-    #dropzone-content-wrapper {
-        position: absolute;
-        top: 50%;
-        inset-inline: .75rem;
-        transform: translateY(-50%);
-        display: grid;
-        justify-items: center;
-        gap: .45rem;
-    }
-    #dropzone-content-wrapper:has(.dropzone-img-custom) {
-        /* The shelf reserves the rest of the viewport. Center in the free area. */
-        top: calc(var(--ui_dropZoneImgText_scaleFactor) * 50%);
-    }
-    #dropzone-img {
-        position: static;
-        transform: none;
-        margin: 0;
-    }
-    #dropzone-img.dropzone-img-default {
-        width: min(60vw, 36dvh, 16rem);
-        height: auto;
-        aspect-ratio: 1;
-    }
-    #dropzone-img.dropzone-img-custom {
-        width: min(var(--ui_dropZoneImgSize_max), max(1.75rem, calc(25dvh - 3.25rem)));
-        height: auto;
-        aspect-ratio: 1;
-    }
-    #open-reader-files,
-    #open-reader-files:has(.dropzone-text-custom) {
-        position: static;
-        max-inline-size: 100%;
-        transform: none;
-    }
+    .dropzone-img-default { --dropzone-logo-size: min(60vw, 36dvh, 16rem); }
+    .dropzone-img-custom { --dropzone-logo-size: min(var(--ui_dropZoneImgSize_max), max(1.75rem, calc(25dvh - 3.25rem))); }
     #open-reader-files .dropzone-text-default { font-size: clamp(1rem, 5vw, 1.8rem); }
     #open-reader-files .dropzone-text-custom { font-size: clamp(1rem, var(--ui_dropZoneTextSize_max), 5vw); }
 }
