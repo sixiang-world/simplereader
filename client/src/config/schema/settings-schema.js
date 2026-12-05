@@ -613,7 +613,7 @@ const MENU_SCHEMA = [
                 order: 6,
                 items: ["__config_share_url"],
             },
-            { order: 7, items: ["__backup_and_migration"] },
+            { order: 7, items: ["__backup_and_migration", "__offline_status"] },
         ],
     },
     {

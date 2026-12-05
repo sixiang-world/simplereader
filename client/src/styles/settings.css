@@ -1034,6 +1034,7 @@ dialog::backdrop {
 @media (max-width: 580px) {
     #settings-backup-migration { margin: .65rem .15rem .2rem; padding: .8rem; }
     .config-file-buttons { display: grid; }
+    #general > #reader-offline-status { margin-inline: .15rem; padding-inline: .8rem; }
 }
 
 /* Library tools live in General, alongside (not mixed up with) settings JSON. */
@@ -1071,13 +1072,13 @@ dialog::backdrop {
     font: .88rem/1.55 var(--fontFamily_ui);
     text-align: start;
 }
-#library-management:not(:has(#library-backup-controls:not([hidden]))) .library-summary,
-#library-management:not(:has(#library-backup-controls:not([hidden]), #reader-offline-status:not(:empty))),
+#library-management:not(:has(#library-backup-controls:not([hidden]))),
 #reader-offline-status:empty { display: none; }
-#reader-offline-status:not(:empty) {
-    padding-top: .6rem;
-    margin-top: .6rem;
-    border-top: 1px dashed var(--borderColor);
+#reader-offline-status {
+    flex: none;
+    margin: .25rem 1.25rem .4rem 0;
+    padding-inline: 1rem;
+    overflow-wrap: anywhere;
 }
 #library-backup-controls:not([hidden]) { display: flex; flex-wrap: wrap; gap: .45rem; margin-top: .7rem; }
 #library-backup-controls > button, .library-backup-dialog > :is(button, a):not([hidden]) {

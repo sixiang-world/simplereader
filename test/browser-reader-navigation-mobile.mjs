@@ -63,7 +63,11 @@ await withBrowserTest(async ({ browser, productionURL }) => {
         await fits(manage, 44);
         await manage.tap();
         await page.getByRole("button", { name: "General", exact: true }).tap();
-        await management.getByRole('status').getByText(/offline/i).waitFor();
+        const offlineFooter = page.locator('#general > #settings-backup-migration + #reader-offline-status:last-child[role="status"]');
+        await offlineFooter.getByText(/offline/i).waitFor();
+        await offlineFooter.scrollIntoViewIfNeeded();
+        await fits(offlineFooter);
+        assert.equal(await management.locator('#reader-offline-status').count(), 0);
         assert.equal(await management.getByRole('button', { name: /Export library/i }).isVisible(), true);
         assert.equal(await management.getByRole('button', { name: /Restore library/i }).isVisible(), true);
         const closeSettings = page.locator('#settings-close');

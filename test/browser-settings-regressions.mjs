@@ -27,9 +27,10 @@ await withBrowserTest(async ({ browser, baseURL }) => {
     await page.locator("#setting-tab-general").click();
     await page.getByRole("button", { name: "Export settings", exact: true }).waitFor({ state: "visible" });
     await page.getByRole("button", { name: "Import settings", exact: true }).waitFor({ state: "visible" });
-    const group = page.locator("#general > #settings-backup-migration:last-child");
+    const group = page.locator("#general > #settings-backup-migration");
     assert.equal(await group.locator("#library-management + .settings-file-actions").count(), 1);
     assert.equal(await page.locator("#general > .share-url-wrapper + #settings-backup-migration").count(), 1);
+    assert.equal(await page.locator("#general > #settings-backup-migration + #reader-offline-status:last-child").count(), 1);
     await group.getByRole("heading", { name: "Backup and migration", exact: true }).waitFor();
     const card = group.locator(".settings-file-actions");
     const exportConfig = card.getByRole("button", { name: "Export settings", exact: true });

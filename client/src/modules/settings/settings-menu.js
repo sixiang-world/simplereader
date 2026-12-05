@@ -267,8 +267,12 @@ export class SettingsMenu {
 
         // Remove the menu
         if (this.settingsMenu) {
-            const library = this.settingsMenu.querySelector("#library-management");
-            if (library) document.getElementById("settings-library-parking")?.appendChild(library);
+            const parking = document.getElementById("settings-library-parking");
+            if (parking) {
+                for (const node of this.settingsMenu.querySelectorAll("#library-management, #reader-offline-status")) {
+                    parking.appendChild(node);
+                }
+            }
             this.settingsMenu.remove();
             this.settingsMenu = null;
         }
@@ -490,6 +494,11 @@ export class SettingsMenu {
                 }
                 if (itemId === "__backup_and_migration") {
                     tab.appendChild(this.#createBackupAndMigration());
+                    continue;
+                }
+                if (itemId === "__offline_status") {
+                    const offlineStatus = document.getElementById("reader-offline-status");
+                    if (offlineStatus) tab.appendChild(offlineStatus);
                     continue;
                 }
 

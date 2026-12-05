@@ -93,11 +93,22 @@ try {
         const log = page.locator('.changelog-popup');
         if (await log.isVisible()) { await page.keyboard.press('Escape'); await log.waitFor({ state: 'hidden' }); }
     }
-    async function ready(page, scope, build) {
+    async function ready(page, scope, build, viewFooter = false) {
         await page.locator('#reader-offline-status[data-offline-state="ready"]').waitFor({ state: 'attached', timeout: 25000 });
         assert.equal(await htmlBuild(page), build);
         assert.equal(await page.evaluate(() => navigator.serviceWorker.controller.scriptURL), scope + 'reader-sw.js');
         assert.equal(await page.evaluate(async scope => (await navigator.serviceWorker.getRegistration(scope)).scope, scope), scope);
+        if (viewFooter) {
+            await page.locator('#setting-btn').click();
+            await page.locator('#setting-tab-general').click();
+            const footer = page.locator('#general > #settings-backup-migration + #reader-offline-status:last-child[role="status"]');
+            await footer.getByText(/ready.*offline|offline.*ready/i).waitFor();
+            await footer.scrollIntoViewIfNeeded();
+            const config = await page.locator('#settings-file-import').boundingBox();
+            const status = await footer.boundingBox();
+            assert.ok(config && status && status.y >= config.y + config.height, 'offline status appears after both backup sections');
+            await page.locator('#settings-close').click();
+        }
     }
     async function selectFile(page, name) {
         const dialog = page.waitForEvent('filechooser');
@@ -170,9 +181,9 @@ try {
     let home = browser.pages()[0];
     let page = await browser.newPage();
     await landing(home, root);
-    await ready(home, root, a.build);
+    await ready(home, root, a.build, true);
     await landing(page, reader);
-    await ready(page, reader, a.build);
+    await ready(page, reader, a.build, true);
     const manifest = await page.request.get(reader + 'manifest.webmanifest');
     assert.equal(manifest.headers()['content-type'], 'application/manifest+json');
     assert.deepEqual([(await manifest.json()).scope, (await manifest.json()).start_url], ['./', './']);
