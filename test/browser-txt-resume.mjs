@@ -44,17 +44,33 @@ await withBrowserTest(async ({ browser, baseURL }) => {
     async function openBook(bookId) {
         const visible = page.locator('#content');
         const cover = page.locator(`.bookshelf [data-book-id="${bookId}"] .cover-container`);
+        await page.evaluate(async expected => {
+            const { bookshelf } = await import('/client/src/modules/bookshelf/bookshelf.js');
+            const original = bookshelf.openBook;
+            window.txtResumeOpen = null;
+            bookshelf.openBook = function (id, ...args) {
+                const opening = original.call(this, id, ...args);
+                if (id === expected) {
+                    bookshelf.openBook = original;
+                    window.txtResumeOpen = opening;
+                }
+                return opening;
+            };
+        }, bookId);
         await cover.click();
+        // The old cache marker and BOOK_ID can both be present while the
+        // current parse is still waiting on its Worker. Await the promise
+        // started by the actual shelf click, not the previous cache entry.
+        await page.waitForFunction(() => window.txtResumeOpen !== null);
+        const opened = await page.evaluate(() => window.txtResumeOpen);
+        assert.equal(opened, true, 'the selected TXT book finished opening');
         await visible.waitFor();
-        for (let attempt = 0; attempt < 100; attempt++) {
-            const ready = await page.evaluate(async id => {
-                const C = await import('/client/src/config/index.js');
-                const { bookshelf } = await import('/client/src/modules/bookshelf/bookshelf.js');
-                return C.VARS.BOOK_ID === id && (await bookshelf.db.getBook(id))?.txt_position_version === 1;
-            }, bookId);
-            if (ready) return;
-            await page.waitForTimeout(80);
-        }
+        const ready = await page.evaluate(async id => {
+            const C = await import('/client/src/config/index.js');
+            const { bookshelf } = await import('/client/src/modules/bookshelf/bookshelf.js');
+            return C.VARS.BOOK_ID === id && (await bookshelf.db.getBook(id))?.txt_position_version === 1;
+        }, bookId);
+        if (ready) return;
         throw Error('expected the TXT cache to commit for ' + bookId + ' / ' +
             JSON.stringify(await page.evaluate(async id => {
                 const C = await import('/client/src/config/index.js');
