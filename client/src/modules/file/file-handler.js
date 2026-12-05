@@ -80,14 +80,64 @@ import { validateFontFile } from "../../utils/helpers/fonts.js";
  */
 export class FileHandler {
     static #loadController = null;
+    static #pendingLaunch = null;
+    static #manualLoadGeneration = 0;
+
+    static get manualLoadGeneration() { return this.#manualLoadGeneration; }
 
     static beginLoad() {
+        this.#manualLoadGeneration++;
+        this.#pendingLaunch?.abort();
+        const controller = new AbortController();
+        this.#activateLoad(controller);
+        return controller.signal;
+    }
+
+    static #activateLoad(controller) {
         this.#loadController?.abort();
-        cbReg.go("reader:willLoad");
-        this.#loadController = new AbortController();
+        const cleared = cbReg.go("reader:willLoad");
+        this.#loadController = controller;
         this.#dbSaveComplete = false;
         this.#processingComplete = false;
-        return this.#loadController.signal;
+        return cleared;
+    }
+
+    /**
+     * A system launch can arrive while an unrelated book is open. Parse and
+     * prepare with a separate signal; promote it only once it can be shown.
+     */
+    static async openLaunchedEpub(file) {
+        const controller = new AbortController();
+        this.#pendingLaunch = controller;
+        const activate = async () => {
+            controller.signal.throwIfAborted();
+            this.#pendingLaunch = null;
+            // The reader tool callbacks are chained asynchronously. If we
+            // mounted immediately, the old-book cleanup could remove the
+            // new chapter navigation before the next input.
+            await this.#activateLoad(controller);
+            controller.signal.throwIfAborted();
+        };
+        try {
+            return await this.openEpubFile(file, controller.signal, activate);
+        } finally {
+            if (this.#pendingLaunch === controller) this.#pendingLaunch = null;
+            if (this.#loadController !== controller) controller.abort();
+        }
+    }
+
+    /** For multiple files only probe the package; save originals unchanged. */
+    static async checkLaunchedEpub(file) {
+        const controller = new AbortController();
+        const { signal } = controller;
+        try {
+            const epub = await EpubConverter.openPackage(file, { signal, archive: openEpubArchive });
+            if (!epub.chapters.some(chapter => epub.zip.file(chapter.path))) {
+                throw new Error("EPUB has no readable chapters");
+            }
+        } finally {
+            controller.abort();
+        }
     }
 
     static #snapshot(extra = {}) {
@@ -669,26 +719,32 @@ export class FileHandler {
      * @param {File} file - The EPUB file
      * @returns {Promise<void>}
      */
-    static async openEpubFile(file, signal = FileHandler.beginLoad()) {
+    static async openEpubFile(file, signal = FileHandler.beginLoad(), activate = null) {
         // Sample once for this open. Toggling settings must not replace a book
         // that's already being read or interrupt an in-flight chapter.
         if (!import.meta.env || !CONFIG.CONST_CONFIG.EPUB_CHAPTER_MODE) {
             try {
-                await this.handleEpubFile(file, signal);
+                await this.handleEpubFile(file, signal, activate);
                 return true;
             } catch (error) {
                 signal.throwIfAborted();
+                if (activate) throw error;
                 this.#logger.warn(error);
                 return false;
             }
         }
         signal.throwIfAborted();
-        const bookId = CONFIG.CONST_CONFIG.ANONYMOUS_MODE || !CONFIG.RUNTIME_CONFIG.ENABLE_BOOKSHELF ? "" : allocateBookId(file);
+        const getEligibleBookId = () => CONFIG.CONST_CONFIG.ANONYMOUS_MODE || !CONFIG.RUNTIME_CONFIG.ENABLE_BOOKSHELF ? "" : allocateBookId(file);
+        let bookId = getEligibleBookId();
         const dispose = () => { if (this.#loadController?.signal === signal) this.#loadController.abort(); };
-        hideDropZone();
-        hideContent();
-        showLoadingScreen();
-        resetVars();
+        const beginDisplay = () => {
+            hideDropZone();
+            hideContent();
+            showLoadingScreen();
+            resetVars();
+        };
+        let displayStarted = !activate;
+        if (displayStarted) beginDisplay();
         try {
             const epub = await EpubConverter.openPackage(file, { signal, archive: openEpubArchive });
             signal.throwIfAborted();
@@ -739,6 +795,18 @@ export class FileHandler {
                         ...CONFIG.CONST_PAGINATION, IS_EASTERN_LAN: isEastern, BOOK_AND_AUTHOR: bookAndAuthor,
                         PAGE_BREAK_ON_TITLE: CONFIG.RUNTIME_CONFIG.PAGE_BREAK_ON_TITLE,
                     });
+                    if (!displayStarted) {
+                        if (!chapter.spineRanges.length) {
+                            throw new Error("EPUB has no readable content");
+                        }
+                        await activate();
+                        // Settings may have changed while this candidate was
+                        // parsing in the background. Anonymous reads must
+                        // never claim shelf or history state.
+                        bookId = getEligibleBookId();
+                        displayStarted = true;
+                        beginDisplay();
+                    }
                     index = chapterIndex;
                     Object.assign(CONFIG.VARS, {
                         IS_EPUB: true, IS_BOOK_OPENED: true, BOOK_ID: bookId, FILENAME: file.name,
@@ -766,7 +834,7 @@ export class FileHandler {
                     else if (line > 0) await reader.gotoLine(line, false, false);
                     else reader.gotoPage(1, "top", false);
                     if (signal.aborted || attempt !== generation) return false;
-                    if (!restoring && bookId) saveEpubPosition(bookId, chunks, line);
+                    if (!restoring && bookId && !CONFIG.CONST_CONFIG.ANONYMOUS_MODE) saveEpubPosition(bookId, chunks, line);
                     return true;
                 } catch (error) {
                     if (signal.aborted || guard.aborted || attempt !== generation) return false;
@@ -824,11 +892,15 @@ export class FileHandler {
             }
             const start = position ? epub.chapters.findIndex(chapter =>
                 chapter.path === position.path && chapter.occurrence === position.occurrence) : -1;
-            await cbReg.go("updateUILanguage", { lang: getCurrentDisplayLanguage(), saveToLocalStorage: false });
+            if (!activate) await cbReg.go("updateUILanguage", { lang: getCurrentDisplayLanguage(), saveToLocalStorage: false });
             signal.throwIfAborted();
-            if (!await show(Math.max(0, start), start >= 0 ? position : undefined, false, true)) return false;
+            if (!await show(Math.max(0, start), start >= 0 ? position : undefined, false, true)) {
+                signal.throwIfAborted();
+                if (activate) throw new Error("EPUB could not be displayed");
+                return false;
+            }
             signal.throwIfAborted();
-            if (migrate && readBookProgress(bookId, "position") === null && readBookProgress(bookId, "line") === legacy) {
+            if (migrate && bookId && !CONFIG.CONST_CONFIG.ANONYMOUS_MODE && readBookProgress(bookId, "position") === null && readBookProgress(bookId, "line") === legacy) {
                 writeBookProgress(bookId, "position", start >= 0 ? JSON.stringify(position) : "");
             }
             hideDropZone(false);
@@ -843,9 +915,11 @@ export class FileHandler {
             return true;
         } catch (error) {
             if (signal.aborted) throw signal.reason;
+            if (!displayStarted) throw error;
             dispose();
             await resetUI();
             if (this.#loadController?.signal !== signal) return false;
+            if (activate) throw error;
             PopupManager.showNotification({ iconName: "ERROR",
                 text: `${CONFIG.RUNTIME_VARS.STYLE.ui_notification_text_epubInvalid} · ${error.message}` });
             console.error(error);
@@ -883,6 +957,7 @@ export class FileHandler {
             if (!bookshelf.enabled) return;
             const exists = await bookshelf.db.isBookExist(bookId);
             signal.throwIfAborted();
+            if (CONFIG.CONST_CONFIG.ANONYMOUS_MODE) return;
             if (exists) await bookshelf.db.updateEpubMetadata(bookId, coverDataUrl, metadata);
             else await bookshelf.db.putBook(bookId, file, true, false, {
                 isEpub: true, coverDataUrl, epubMeta: metadata,
@@ -894,8 +969,9 @@ export class FileHandler {
         }
     }
 
-    static async handleEpubFile(file, signal = FileHandler.beginLoad()) {
+    static async handleEpubFile(file, signal = FileHandler.beginLoad(), activate = null) {
         signal.throwIfAborted();
+        let displayStarted = false;
         const metrics = {
             startTime: performance.now(),
         };
@@ -941,25 +1017,31 @@ export class FileHandler {
                 throw err;
             }
 
-            hideDropZone();
-            hideContent();
-            showLoadingScreen();
-
-            resetVars();
-            CONFIG.VARS.IS_EPUB = true;
-            CONFIG.VARS.IS_BOOK_OPENED = true;
-
-            // Convert EPUB to content structure
-            setEpubLoadingText(true);
+            const beginDisplay = () => {
+                displayStarted = true;
+                hideDropZone();
+                hideContent();
+                showLoadingScreen();
+                resetVars();
+                CONFIG.VARS.IS_EPUB = true;
+                CONFIG.VARS.IS_BOOK_OPENED = true;
+                setEpubLoadingText(true);
+            };
+            if (!activate) beginDisplay();
 
             const epub = await EpubConverter.openPackage(file, { signal });
             const convertResult = await EpubConverter.convert(file, (step) => {
-                if (step !== "complete") {
-                    setEpubLoadingText(true);
-                }
+                if (displayStarted && step !== "complete") setEpubLoadingText(true);
             }, { signal, package: epub });
             signal.throwIfAborted();
 
+            if (activate) {
+                if (!convertResult.spineRanges.length) {
+                    throw new Error("EPUB has no readable content");
+                }
+                await activate();
+                beginDisplay();
+            }
             this.#logger.log(`Convert returned: ${convertResult.htmlLines.length} lines, ${convertResult.titles.length} titles`);
 
             // Surface missing spine files so the user knows the book loaded incompletely.
@@ -1090,9 +1172,11 @@ export class FileHandler {
 
         } catch (error) {
             if (signal.aborted) throw signal.reason;
+            if (activate && !displayStarted) throw error;
             setEpubLoadingText(false);
             CONFIG.VARS.IS_BOOK_OPENED = false;
             await resetUI();
+            if (activate) throw error;
             // EPUB_TOO_LARGE already surfaced a specific notification above;
             // skip the generic catch notification to avoid a double popup
             // whose generic message would overwrite the specific reason.

@@ -37,6 +37,10 @@ TXT and log books save a source line rather than relying on the current page num
 
 Wait for **Ready for offline reading** before disconnecting. Reopen the same URL in the same browser profile to continue reading stored TXT and EPUB books. Updates wait until all reader tabs for that path are closed. See [offline deployment and retirement](docs/WEB-OFFLINE.md) for build, rollback and verification instructions.
 
+### Open EPUB files from Windows
+
+Install the HTTPS version of the reader as an app in Edge or Chrome. In File Explorer, right-click an `.epub` file, choose **Open with → Choose another app**, select the installed reader, and select **Just once** to try it. Make it the default only if you want double-click to open it. Allow file access if prompted. TXT associations are unchanged. See [installation, offline checks, and undo](docs/WEB-OFFLINE.md#windows-双击打开-epub) (Chinese).
+
 ### Local bookmarks
 
 Open **Bookmarks** at the bottom right and choose **Bookmark this position** to save the visible passage. TXT bookmarks survive pagination changes and EPUB bookmarks can jump between chapters. Same-name books keep separate bookmarks. Use Tab and Enter or Space to operate the controls. Anonymous reading does not expose or save bookmarks; library ZIP restore brings them back only when adding a missing book.

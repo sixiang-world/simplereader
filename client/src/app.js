@@ -28,6 +28,7 @@ import { SidebarSplitView } from "./components/sidebar-splitview.js";
 import { registerT2SHook } from "./core/t2s.js";
 import { createFrameScheduler, startBackgroundTask, withFontDeadline } from "./core/background-tasks.js";
 import { setupOfflineApp } from "./core/offline-app.js";
+import { consumeFileLaunchMarker, registerFileLaunch } from "./core/file-launch.js";
 import {
     isVariableDefined,
     removeHashbang,
@@ -55,7 +56,16 @@ import {
     updateVersionData,
     updateGlobalFontBaselineOffsets,
     handleGlobalScrolling,
+    getCurrentDisplayLanguage,
 } from "./utils/helpers/ui.js";
+
+const openedFromSystemFile = consumeFileLaunchMarker(window.location.href, window.history);
+const systemFileLaunch = registerFileLaunch(window.launchQueue, {
+    openFiles: openSystemEpubs,
+    onError: reportSystemFileLaunchError,
+    maxSize: CONFIG.CONST_FILE.MAX_EPUB_FILE_SIZE,
+    getGeneration: () => FileHandler.manualLoadGeneration,
+});
 
 /*
  * Start application initialization
@@ -142,7 +152,7 @@ import {
     if (window.consoleTime) console.time("[time][background] Initialize Bookshelf");
     if (window.consoleTime) console.time("[time][background] Initialize Fontpool");
     await Promise.all([
-        initBookshelf(!openedAsNoUI).then(() => {
+        initBookshelf(!openedAsNoUI, () => !openedFromSystemFile && !systemFileLaunch.hasFiles).then(() => {
             if (window.consoleTime) console.timeEnd("[time][background] Initialize Bookshelf");
         }),
         initFontpool().then(() => {
@@ -172,7 +182,64 @@ import {
     }
 
     if (window.consoleTime) console.timeEnd("[time] App Initialization");
-})();
+    systemFileLaunch.ready();
+})().catch(error => {
+    systemFileLaunch.fail();
+    console.error("Reader initialization failed", error);
+});
+
+const SYSTEM_EPUB_MESSAGES = {
+    zh: {
+        read: "无法从系统读取文件。请确认文件仍存在且可访问，或在易笺中手动选择。",
+        invalid: "无法打开 EPUB。请确认文件完整，且未受数字版权保护。",
+        large: "无法打开 EPUB：文件超过 50 MB。",
+        shelf: "无法将 EPUB 保存到书库。请确认未开启匿名模式，再通过文件选择器逐本打开。",
+    },
+    en: {
+        read: "Could not read a file from the system. Make sure it is accessible, or choose the file in SimpleTextReader.",
+        invalid: "Could not open EPUB. Check that this is an intact, DRM-free EPUB file.",
+        large: "Could not open EPUB: the file is larger than 50 MB.",
+        shelf: "Could not save EPUB files to the bookshelf. Check anonymous mode or open the files individually.",
+    },
+};
+
+function reportSystemFileLaunchError(reason, name) {
+    const messages = SYSTEM_EPUB_MESSAGES[getCurrentDisplayLanguage()] || SYSTEM_EPUB_MESSAGES.en;
+    const label = typeof name === "string" && name.trim() ? `「${name.slice(0, 120)}」` : "";
+    PopupManager.showNotification({
+        iconName: "ERROR", iconColor: "error", timer: 5000,
+        text: `${messages[reason] || messages.invalid}${label ? ` ${label}` : ""}`,
+    });
+}
+
+async function openSystemEpubs(files, multiple) {
+    if (!multiple) {
+        const [file] = files;
+        try { await FileHandler.openLaunchedEpub(file); }
+        catch (error) { if (error?.name !== "AbortError") reportSystemFileLaunchError("invalid", file.name); }
+        return;
+    }
+    // As with multi-selection in the picker, a batch adds books to the
+    // bookshelf without hijacking the page currently displayed.
+    const books = [];
+    for (const file of files) {
+        try {
+            await FileHandler.checkLaunchedEpub(file);
+            books.push({ file, isEpub: true });
+        } catch { reportSystemFileLaunchError("invalid", file.name); }
+    }
+    if (!books.length) return;
+    const { added = [], failed = [], unavailable = true } = await cbReg.go("importBooksToShelf", {
+        books, isFromLocal: true, isOnServer: false,
+    });
+    if (unavailable) { reportSystemFileLaunchError("shelf"); return; }
+    for (const name of failed) reportSystemFileLaunchError("shelf", name);
+    if (added.length) {
+        const text = getCurrentDisplayLanguage() === "zh"
+            ? `已将 ${added.length} 本 EPUB 加入书库。` : `Added ${added.length} EPUB file(s) to the bookshelf.`;
+        PopupManager.showNotification({ iconName: "BOOK", text });
+    }
+}
 
 /**
  * Handle DOMContentLoaded tasks
@@ -194,7 +261,9 @@ onReady(() => {
      * Remove hashbang from URL
      */
     if (window.consoleTime) console.time("[time] Remove Hashbang");
-    removeHashbang();
+    // The older hash cleanup also drops every query parameter. For a system
+    // launch we already removed only its private marker, so preserve the rest.
+    if (!openedFromSystemFile) removeHashbang();
     //Listen for hash changes and remove the hashbang immediately
     $(window).on("hashchange popstate", removeHashbang);
     if (window.consoleTime) console.timeEnd("[time] Remove Hashbang");

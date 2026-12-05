@@ -32,7 +32,16 @@ export function buildOfflineAssets(root, outDir) {
     const from = path => readFileSync(join(root, path), "utf8");
     const read = path => readFileSync(join(outDir, path));
     const save = (path, content) => writeFileSync(join(outDir, path), content);
-    const manifest = JSON.parse(from("client/manifests/PWA/manifest.json"));
+    const manifestPath = "client/manifests/PWA/manifest.json";
+    const manifest = JSON.parse(from(manifestPath));
+    // File actions resolve against the manifest's URL. Rebase when moving
+    // the manifest to the build root, without assuming a domain or mount path.
+    const sourceURL = new URL(manifestPath, "https://reader.invalid/");
+    manifest.file_handlers = manifest.file_handlers.map(handler => {
+        const action = new URL(handler.action, sourceURL);
+        if (action.origin !== sourceURL.origin) throw Error("PWA file handler must stay in the app");
+        return { ...handler, action: `.${action.pathname}${action.search}${action.hash}` };
+    });
     Object.assign(manifest, { short_name: manifest.name, id: "./", start_url: "./", scope: "./",
         background_color: "#f5f4ef", theme_color: "#f5f4ef" });
     manifest.icons = manifest.icons.map(icon => ({ ...icon, src: icon.src.replace(/^\//, "") }));

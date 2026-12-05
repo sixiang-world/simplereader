@@ -2,6 +2,17 @@
     "name": "易笺",
     "display": "standalone",
     "start_url": "../../../index.html",
+    "file_handlers": [
+        {
+            "action": "../../../?open-file=1",
+            "accept": {
+                "application/epub+zip": [".epub"]
+            }
+        }
+    ],
+    "launch_handler": {
+        "client_mode": "focus-existing"
+    },
     "icons": [
         {
             "src": "/client/images/icon64.png",

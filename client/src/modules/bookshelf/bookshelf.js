@@ -1304,7 +1304,7 @@ export const bookshelf = {
             // Register the callback after book opened
             this._tokenAfterBookOpen = register("fileAfter", () => {
                 CONFIG.VARS.IS_BOOK_OPENED = true;
-                if (!CONFIG.VARS.BOOK_ID) return;
+                if (!CONFIG.VARS.BOOK_ID || CONFIG.CONST_CONFIG.ANONYMOUS_MODE) return;
                 localStorage.setItem(this._FILENAME_, CONFIG.VARS.BOOK_ID);
                 setBookLastReadTimestamp(CONFIG.VARS.BOOK_ID);
             });
@@ -1671,7 +1671,7 @@ export const bookshelf = {
  * Initializes the bookshelf module
  * @public
  */
-export async function initBookshelf(displayBooks = true) {
+export async function initBookshelf(displayBooks = true, shouldReopen = () => true) {
     // Enable bookshelf functionality
     if (CONFIG.RUNTIME_CONFIG.ENABLE_BOOKSHELF) {
         await bookshelf.enable();
@@ -1682,7 +1682,7 @@ export async function initBookshelf(displayBooks = true) {
             await bookshelf.refreshBookList(true, true);
 
             // Open the last read book on startup, after settings are initialized
-            if (CONFIG.VARS.SETTINGS_INITIALIZED && CONFIG.CONST_CONFIG.AUTO_OPEN_LAST_BOOK) {
+            if (CONFIG.VARS.SETTINGS_INITIALIZED && CONFIG.CONST_CONFIG.AUTO_OPEN_LAST_BOOK && shouldReopen()) {
                 await bookshelf.reopenBook();
             }
 
