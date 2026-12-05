@@ -22,7 +22,7 @@ RUN --mount=type=secret,id=registry_ca \
     corepack enable && corepack prepare pnpm@$(node -p "require('./package.json').packageManager.replace(/pnpm@/, '')") --activate && pnpm install --frozen-lockfile
 
 # Copy source
-COPY index.html version.json help.json ./
+COPY index.html version.json help.json edgeone.json ./
 COPY client/ ./client/
 COPY shared/ ./shared/
 

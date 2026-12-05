@@ -113,6 +113,10 @@ export default defineConfig({
                 copyDir(root + "client/src/config/", distPath + "client/src/config/");
                 copyDir(root + "shared/", distPath + "shared/");
                 buildOfflineAssets(root, distPath);
+                // CNB uploads dist/ directly; EdgeOne reads headers from the upload root.
+                // Source-only build/install settings do not belong in that artifact.
+                const { headers } = JSON.parse(readFileSync(root + "edgeone.json", "utf8"));
+                writeFileSync(distPath + "edgeone.json", JSON.stringify({ headers }, null, 2) + "\n");
             },
         },
     ],

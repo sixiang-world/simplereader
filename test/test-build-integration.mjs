@@ -18,6 +18,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
+import { matchingRules } from "./helpers/edgeone.mjs";
 
 let passed = 0;
 let failed = 0;
@@ -135,6 +136,24 @@ test("offline build stamps one matching ID with the necessary resources only", (
     for (const entry of data.required) {
         assert.equal(createHash("sha256").update(fs.readFileSync(path.join(DIST, entry.path))).digest("hex"), entry.sha256, entry.path);
     }
+});
+
+test("EdgeOne upload root carries one cache rule per offline asset and the manifest response type", () => {
+    const config = JSON.parse(fs.readFileSync(path.join(DIST, "edgeone.json"), "utf8"));
+    const source = JSON.parse(fs.readFileSync(path.join(DIST, "..", "edgeone.json"), "utf8"));
+    assert.deepEqual(config, { headers: source.headers }, "upload config must omit source build/install settings");
+    const { required } = JSON.parse(fs.readFileSync(path.join(DIST, "reader-offline-assets.json"), "utf8"));
+    const requests = ["/", "/BUILD_INFO.json", "/reader-sw.js", "/reader-sw-rollback.js", "/reader-offline-assets.json",
+        ...required.map(({ path }) => "/" + path)];
+    for (const pathname of requests) {
+        const rules = matchingRules(config, pathname);
+        assert.equal(rules.length, 1, pathname);
+        const headers = new Map(rules[0].headers.map(({ key, value }) => [key.toLowerCase(), value]));
+        assert.equal(headers.get("cache-control"), pathname.startsWith("/assets/") ? "public, max-age=31536000, immutable" :
+            "public, max-age=0, must-revalidate", pathname);
+        if (pathname === "/manifest.webmanifest") assert.equal(headers.get("content-type"), "application/manifest+json");
+    }
+    assert.ok(!required.some(({ path }) => path === "edgeone.json"), "provider config is not an app resource");
 });
 
 console.log("\nbuild integration — Production minification\n");

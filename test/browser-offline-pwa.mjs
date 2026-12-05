@@ -7,6 +7,7 @@ import { basename, dirname, extname, join, resolve, sep } from 'node:path';
 import JSZip from 'jszip';
 import { buildOfflineAssets } from '../build-tools/offline-build.mjs';
 import { launchBrowserProfile } from './helpers/browser.mjs';
+import { matchingRules } from './helpers/edgeone.mjs';
 
 const project = resolve(import.meta.dirname, '..');
 const dist = join(project, 'dist');
@@ -16,10 +17,11 @@ const bDist = join(scratch, 'build-b');
 const trueLegacy = process.env.SIMPLE_READER_PRE_PWA_DIST ? resolve(process.env.SIMPLE_READER_PRE_PWA_DIST) : null;
 const query = '?ui_language=en&auto_open_last_book=false&t2s_enabled=true&t2s_auto_detect=false';
 const mime = { '.html':'text/html', '.js':'application/javascript', '.mjs':'application/javascript',
-    '.css':'text/css', '.webmanifest':'application/manifest+json', '.json':'application/json',
+    '.css':'text/css', '.json':'application/json',
     '.png':'image/png', '.svg':'image/svg+xml', '.woff2':'font/woff2' };
 const sha = buffer => createHash('sha256').update(buffer).digest('hex');
 const a = JSON.parse(await readFile(join(dist, 'reader-offline-assets.json'), 'utf8'));
+const edgeone = JSON.parse(await readFile(join(dist, 'edgeone.json'), 'utf8'));
 assert.ok(a.bytes < 6 * 1024 * 1024, 'base offline package excludes optional font packs');
 
 const fixture = new JSZip();
@@ -54,8 +56,12 @@ const server = createServer(async (req, res) => {
         if (isRetiring && !trueLegacy && path.endsWith('index.html')) {
             body = Buffer.from(body.toString('utf8').replace(/<meta name="reader-build"[^>]*>/g, ''));
         }
-        res.writeHead(200, { 'Content-Type': mime[extname(path)] || 'application/octet-stream',
-            'Cache-Control': pathname.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache' });
+        // The platform returned octet-stream for .webmanifest without its
+        // explicit override. Let the actual uploaded rules supply it here.
+        const overrides = Object.fromEntries(matchingRules(edgeone, pathname).flatMap(rule =>
+            rule.headers.map(({ key, value }) => [key.toLowerCase(), value])));
+        res.writeHead(200, { 'content-type': mime[extname(path)] || 'application/octet-stream',
+            'cache-control': 'public, max-age=31536000', ...overrides });
         res.end(body);
     } catch { res.writeHead(404); res.end('Not found'); }
 });
@@ -170,6 +176,14 @@ try {
     const manifest = await page.request.get(reader + 'manifest.webmanifest');
     assert.equal(manifest.headers()['content-type'], 'application/manifest+json');
     assert.deepEqual([(await manifest.json()).scope, (await manifest.json()).start_url], ['./', './']);
+    for (const path of ['', 'manifest.webmanifest', 'reader-sw.js', 'reader-sw-rollback.js', 'reader-offline-assets.json',
+        'client/src/modules/database/db-worker.js']) {
+        const response = await page.request.get(reader + path);
+        assert.equal(response.status(), 200, path);
+        assert.equal(response.headers()['cache-control'], 'public, max-age=0, must-revalidate', path);
+    }
+    const hashed = await page.request.get(reader + a.required.find(({ path }) => /^assets\/index-.*\.js$/.test(path)).path);
+    assert.equal(hashed.headers()['cache-control'], 'public, max-age=31536000, immutable');
     await selectFile(page, 'offline-txt.txt');
     await page.locator('#content').getByText('离线纯文字的阅读测试。').waitFor();
     await saveBookmark(page);
@@ -183,7 +197,7 @@ try {
     const original = await waitStored(page);
     for (const row of original.books) assert.equal(row.sha, sha(docs[row.name]));
     assert.ok(original.books.find(book => book.name.endsWith('.epub')).position.includes('two.xhtml'));
-    console.log('Correct manifest MIME, root/subpath controller identity, real file chooser, and persisted bookmarks established');
+    console.log('Artifact manifest MIME/cache rules, root/subpath controllers, real file chooser, and persisted bookmarks passed');
 
     await browser.setOffline(true);
     await landing(page, reader);
