@@ -52,6 +52,7 @@ class AppVariables {
         this.SPINE_RANGES = [];
         this.IS_EPUB = false;
         this.EPUB_SESSION = null;
+        this.EPUB_FOOTNOTE_SOURCE = null;
         /** @type {boolean} Whether mouse is inside TOC content */
         this.IS_MOUSE_INSIDE_TOC_CONTENT = false;
         /** @type {boolean} Whether TOC is scrolling */
@@ -126,6 +127,7 @@ class AppVariables {
      */
     reset() {
         this.EPUB_SESSION?.dispose();
+        this.EPUB_FOOTNOTE_SOURCE?.dispose();
         // Reset file-related variables
         this.FILENAME = "";
         this.BOOK_ID = "";
@@ -146,6 +148,7 @@ class AppVariables {
         this.SPINE_RANGES = [];
         this.IS_EPUB = false;
         this.EPUB_SESSION = null;
+        this.EPUB_FOOTNOTE_SOURCE = null;
 
         // Reset pagination-related variables
         this.CURRENT_PAGE = 1;

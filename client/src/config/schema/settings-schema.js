@@ -427,6 +427,16 @@ const SETTINGS_SCHEMA = [
         persist: true,
     },
     {
+        key: "epub_chapter_mode",
+        type: "checkbox",
+        tab: "reader",
+        label: "setting_epub_chapter_mode",
+        note: true,
+        bind: "CONFIG.CONST_CONFIG.EPUB_CHAPTER_MODE",
+        default: false,
+        persist: true,
+    },
+    {
         key: "pagination_bottom",
         type: "range",
         tab: "reader",
@@ -565,7 +575,7 @@ const MENU_SCHEMA = [
             {
                 section: "setting_separator_main_content",
                 order: 2,
-                items: ["main_content_width", "show_content_boundary_lines"],
+                items: ["main_content_width", "show_content_boundary_lines", "epub_chapter_mode"],
             },
             {
                 section: "setting_separator_pagination",

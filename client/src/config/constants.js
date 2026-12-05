@@ -67,6 +67,7 @@ export const CONST_CONFIG = {
     LOG_MODE_UI_ENABLED: false,
     SHOW_LINE_NUMBERS: false,
     SHOW_LINE_NUMBERS_DEFAULT: false,
+    EPUB_CHAPTER_MODE: false,
     // Traditional → Simplified Chinese conversion (see client/src/core/t2s.js)
     T2S_ENABLED: true,
     T2S_ENABLED_DEFAULT: true,

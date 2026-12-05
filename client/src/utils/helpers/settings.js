@@ -838,6 +838,7 @@ export function createCheckboxItem(id, value, func, note = false) {
     const settingItemCheckbox = document.createElement("input");
     settingItemCheckbox.setAttribute("type", "checkbox");
     settingItemCheckbox.setAttribute("id", id);
+    settingItemCheckbox.setAttribute("aria-labelledby", settingItemText.id);
     if (value) {
         settingItemCheckbox.setAttribute("checked", "checked");
     }

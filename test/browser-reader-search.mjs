@@ -102,7 +102,7 @@ await withBrowserTest(async ({ browser, productionURL, baseURL }) => {
         await page.waitForFunction(id => window.lateReplies.includes(id), read);
     }
     try {
-        await boot(page, productionURL + '/reader/?t2s_enabled=true&t2s_auto_detect=false');
+        await boot(page, productionURL + '/reader/?t2s_enabled=true&t2s_auto_detect=false&epub_chapter_mode=true');
         await drop(page, epub, 'search-fixture.epub', 'application/epub+zip');
         await content.getByText('Chapter A heading').waitFor();
         await query('term not present in this book');
@@ -152,7 +152,7 @@ await withBrowserTest(async ({ browser, productionURL, baseURL }) => {
         // object URLs. The next read parks a pending matching chapter's image.
         async function reopenAtA() {
             await page.evaluate(() => localStorage.removeItem('STR-Filename'));
-            await boot(page, productionURL + '/reader/?t2s_enabled=true&t2s_auto_detect=false');
+            await boot(page, productionURL + '/reader/?t2s_enabled=true&t2s_auto_detect=false&epub_chapter_mode=true');
             await page.locator('.bookshelf [data-filename="search-fixture.epub"] .cover-container').click();
             await content.waitFor();
             await jump('A');

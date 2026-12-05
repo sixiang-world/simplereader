@@ -652,7 +652,7 @@ export class FileHandler {
         } else if (book?.is_epub) {
             const epubFile = new File([book?.data], book.displayName ?? book.name, { type: "application/epub+zip" });
             associateBookFile(epubFile, book.name);
-            await FileHandler.handleEpubFile(epubFile, signal);
+            await FileHandler.openEpubFile(epubFile, signal);
         } else {
             await FileHandler.handleSelectedFile([book?.data], null, null, true, signal);
         }
@@ -670,7 +670,18 @@ export class FileHandler {
      * @returns {Promise<void>}
      */
     static async openEpubFile(file, signal = FileHandler.beginLoad()) {
-        if (!import.meta.env) { await this.handleEpubFile(file, signal); return true; }
+        // Sample once for this open. Toggling settings must not replace a book
+        // that's already being read or interrupt an in-flight chapter.
+        if (!import.meta.env || !CONFIG.CONST_CONFIG.EPUB_CHAPTER_MODE) {
+            try {
+                await this.handleEpubFile(file, signal);
+                return true;
+            } catch (error) {
+                signal.throwIfAborted();
+                this.#logger.warn(error);
+                return false;
+            }
+        }
         signal.throwIfAborted();
         const bookId = CONFIG.CONST_CONFIG.ANONYMOUS_MODE || !CONFIG.RUNTIME_CONFIG.ENABLE_BOOKSHELF ? "" : allocateBookId(file);
         const dispose = () => { if (this.#loadController?.signal === signal) this.#loadController.abort(); };
@@ -737,7 +748,7 @@ export class FileHandler {
                         FILE_CONTENT_CHUNKS: chunks, ALL_TITLES: display.titles, ALL_TITLES_IND: chapter.titlesInd,
                         FOOTNOTES: display.footnotes, FOOTNOTE_MAP: display.footnoteMap, FRAGMENT_TO_LINE: chapter.fragmentToLine,
                         FILE_TO_LINE: chapter.fileToLine, SPINE_RANGES: chapter.spineRanges, PAGE_BREAKS: pageBreaks,
-                        CURRENT_PAGE: 1, TOTAL_PAGES: pageBreaks.length, EPUB_SESSION: session,
+                        CURRENT_PAGE: 1, TOTAL_PAGES: pageBreaks.length, EPUB_SESSION: session, EPUB_FOOTNOTE_SOURCE: footnotes,
                     });
                     cbReg.go("footnotes:hide");
                     FileHandler.#mountCurrentBook();
@@ -766,7 +777,7 @@ export class FileHandler {
                     for (const parent of parents) parent.removeEventListener("abort", abortRead);
                 }
             }
-            const noteCache = new Map();
+            const footnotes = this.#createEpubFootnoteSource(epub, file.name, bookName, author, signal, assetURL);
             const session = {
                 get index() { return index; },
                 chapters: epub.chapters, entries: epub.tocEntries, show, signal, dispose,
@@ -797,20 +808,6 @@ export class FileHandler {
                     const next = epub.chapters[index]?.path === path ? index : epub.chapters.findIndex(chapter => chapter.path === path);
                     return show(next, fragment);
                 },
-                readFootnote(target) {
-                    if (!noteCache.has(target.key)) {
-                        if (noteCache.size >= 64) noteCache.delete(noteCache.keys().next().value);
-                        noteCache.set(target.key, (async () => {
-                            const note = await EpubConverter.readFootnote(epub, target, { signal, assetURL });
-                            if (!note) return null;
-                            const display = await FileHandler.#prepareDisplay({ metadata: { title: bookName, author },
-                                processedLines: [], titles: [], footnotes: [], footnoteMap: { [target.key]: note },
-                            }, file.name, signal);
-                            return display.footnoteMap[target.key];
-                        })().catch(error => { if (!signal.aborted) console.error(error); return null; }));
-                    }
-                    return noteCache.get(target.key);
-                },
             };
             let position = readEpubPosition(bookId);
             const raw = readBookProgress(bookId, "position");
@@ -837,24 +834,7 @@ export class FileHandler {
             hideDropZone(false);
             hideLoadingScreen(false);
             showContent();
-            if (bookId) {
-                try {
-                    const { bookshelf } = await import("../bookshelf/bookshelf.js");
-                    signal.throwIfAborted();
-                    if (bookshelf.enabled) {
-                        const exists = await bookshelf.db.isBookExist(bookId);
-                        signal.throwIfAborted();
-                        if (exists) await bookshelf.db.updateEpubMetadata(bookId, epub.coverDataUrl, epub.metadata);
-                        else await bookshelf.db.putBook(bookId, file, true, false, {
-                            isEpub: true, coverDataUrl: epub.coverDataUrl, epubMeta: epub.metadata,
-                        });
-                    }
-                } catch (error) {
-                    signal.throwIfAborted();
-                    console.error(error);
-                    PopupManager.showNotification({ iconName: "ERROR", text: CONFIG.RUNTIME_VARS.STYLE.ui_notification_text_failedToSave });
-                }
-            }
+            await this.#saveEpubOriginal(bookId, file, epub, signal);
             signal.throwIfAborted();
             FileHandler.markProcessingComplete();
             FileHandler.markDBSaveComplete();
@@ -870,6 +850,47 @@ export class FileHandler {
                 text: `${CONFIG.RUNTIME_VARS.STYLE.ui_notification_text_epubInvalid} · ${error.message}` });
             console.error(error);
             return false;
+        }
+    }
+
+    static #createEpubFootnoteSource(epub, filename, title, author, signal, assetURL) {
+        const cache = new Map();
+        return {
+            signal,
+            dispose: () => { if (this.#loadController?.signal === signal) this.#loadController.abort(); },
+            read(target) {
+                if (!cache.has(target.key)) {
+                    if (cache.size >= 64) cache.delete(cache.keys().next().value);
+                    cache.set(target.key, (async () => {
+                        const note = await EpubConverter.readFootnote(epub, target, { signal, assetURL });
+                        if (!note) return null;
+                        const display = await FileHandler.#prepareDisplay({ metadata: { title, author },
+                            processedLines: [], titles: [], footnotes: [], footnoteMap: { [target.key]: note },
+                        }, filename, signal);
+                        return display.footnoteMap[target.key];
+                    })().catch(error => { if (!signal.aborted) console.error(error); return null; }));
+                }
+                return cache.get(target.key);
+            },
+        };
+    }
+
+    static async #saveEpubOriginal(bookId, file, { coverDataUrl, metadata }, signal) {
+        if (!bookId || CONFIG.CONST_CONFIG.ANONYMOUS_MODE) return;
+        try {
+            const { bookshelf } = await import("../bookshelf/bookshelf.js");
+            signal.throwIfAborted();
+            if (!bookshelf.enabled) return;
+            const exists = await bookshelf.db.isBookExist(bookId);
+            signal.throwIfAborted();
+            if (exists) await bookshelf.db.updateEpubMetadata(bookId, coverDataUrl, metadata);
+            else await bookshelf.db.putBook(bookId, file, true, false, {
+                isEpub: true, coverDataUrl, epubMeta: metadata,
+            });
+        } catch (error) {
+            signal.throwIfAborted();
+            console.error(error);
+            PopupManager.showNotification({ iconName: "ERROR", text: CONFIG.RUNTIME_VARS.STYLE.ui_notification_text_failedToSave });
         }
     }
 
@@ -931,11 +952,12 @@ export class FileHandler {
             // Convert EPUB to content structure
             setEpubLoadingText(true);
 
+            const epub = await EpubConverter.openPackage(file, { signal });
             const convertResult = await EpubConverter.convert(file, (step) => {
                 if (step !== "complete") {
                     setEpubLoadingText(true);
                 }
-            }, { signal });
+            }, { signal, package: epub });
             signal.throwIfAborted();
 
             this.#logger.log(`Convert returned: ${convertResult.htmlLines.length} lines, ${convertResult.titles.length} titles`);
@@ -1005,6 +1027,7 @@ export class FileHandler {
             CONFIG.VARS.FILE_TO_LINE = convertResult.fileToLine || {};
             CONFIG.VARS.SPINE_RANGES = convertResult.spineRanges || [];
             CONFIG.VARS.EPUB_COVER_DATA_URL = convertResult.coverDataUrl || null;
+            CONFIG.VARS.EPUB_FOOTNOTE_SOURCE = this.#createEpubFootnoteSource(epub, file.name, bookName, author, signal);
 
             const pageBreaks = paginateEpub({
                 htmlLines: CONFIG.VARS.FILE_CONTENT_CHUNKS,
@@ -1038,21 +1061,19 @@ export class FileHandler {
 
             FileHandler.#mountCurrentBook();
             signal.throwIfAborted();
-            await cbReg.go("saveProcessedBook", rawBook);
-            signal.throwIfAborted();
+            if (CONFIG.VARS.BOOK_ID) {
+                await this.#saveEpubOriginal(CONFIG.VARS.BOOK_ID, file, epub, signal);
+                signal.throwIfAborted();
+                await cbReg.go("saveProcessedBook", rawBook);
+                signal.throwIfAborted();
+            }
 
             FileHandler.markProcessingComplete();
             FileHandler.markDBSaveComplete();
 
-            // Retrieve reading history (skip if no titles to avoid hanging on tocRendered)
-            if (convertResult.titles.length > 0) {
-                this.#logger.log("Retrieving reading history...");
-                await getHistoryAndSetChapterTitleActive(reader.gotoLine.bind(reader), true, true, signal);
-            signal?.throwIfAborted();
-                this.#logger.log("History retrieved");
-            } else {
-                this.#logger.log("Skipping history (no titles in this EPUB)");
-            }
+            // A readable book still has a position even if it has no headings.
+            await getHistoryAndSetChapterTitleActive(reader.gotoLine.bind(reader), convertResult.titles.length > 0, true, signal);
+            signal.throwIfAborted();
 
             // Finalize UI
             this.#logger.log("Hiding loading screen...");

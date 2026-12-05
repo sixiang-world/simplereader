@@ -1,6 +1,6 @@
 import { readBookProgress, writeBookProgress, clearBookProgress, clearAllBookProgress } from "../../core/book-progress.js";
 import { parseSourcePosition, resolveSourcePosition } from "../../../../shared/core/text/source-position.js";
-import { saveEpubPosition } from "../../modules/epub/epub-position.js";
+import { firstLineOfEpubChapter, readEpubPosition, resolveEpubPosition, saveEpubPosition } from "../../modules/epub/epub-position.js";
 /**
  * @fileoverview Reader helper functions for managing reading progress and navigation
  *
@@ -556,8 +556,14 @@ export function setHistory(filename, lineNumber) {
         return;
     }
     writeBookProgress(filename, "line", lineNumber);
-    if (filename !== CONFIG.VARS.BOOK_ID || CONFIG.VARS.IS_EPUB) return;
+    if (filename !== CONFIG.VARS.BOOK_ID) return;
     const chunks = CONFIG.VARS.FILE_CONTENT_CHUNKS;
+    if (CONFIG.VARS.IS_EPUB) {
+        // Whole-book line numbers still work in old releases. The same chapter
+        // anchor is also readable by chapter mode, so switching doesn't fork history.
+        saveEpubPosition(filename, chunks, lineNumber);
+        return;
+    }
     const position = chunks[lineNumber]?.sourcePosition ??
         (lineNumber === chunks.length - 1 && lineNumber > 0 ? chunks.findLast(chunk => chunk?.sourcePosition)?.sourcePosition : null);
     if (position) writeBookProgress(filename, "position", JSON.stringify(position));
@@ -648,14 +654,17 @@ export async function getHistoryAndSetChapterTitleActive(gotoLineFunc, setActive
     const isTxt = !CONFIG.VARS.IS_EPUB;
     const savedPosition = isTxt && rawLine !== "" ? getSourceHistory(filename) : null;
     const match = savedPosition ? resolveSourcePosition(chunks, savedPosition) : null;
-    const line = match?.index ?? (validLegacyLine ? legacyLine : 0);
+    const epubPosition = isTxt ? null : readEpubPosition(filename);
+    const chapterStart = firstLineOfEpubChapter(chunks, epubPosition);
+    const epubLine = resolveEpubPosition(chunks, epubPosition) ?? (chapterStart >= 0 ? chapterStart : null);
+    const line = match?.index ?? epubLine ?? (validLegacyLine ? legacyLine : 0);
     if (!isCurrent()) return;
-    if (consoleLog && (match || validLegacyLine)) console.log(`History of "${filename}" found! Line: ${line}`);
+    if (consoleLog && (match || epubLine !== null || validLegacyLine)) console.log(`History of "${filename}" found! Line: ${line}`);
     const moved = line > 0 && gotoLineFunc ? await gotoLineFunc(line, false, false) !== -1 : true;
     if (!isCurrent()) return;
     // Upgrade only a real old line that was successfully restored. Never replace
     // an unresolved original anchor or revive a progress field the reader cleared.
-    if (isTxt && moved && rawPosition === null && validLegacyLine && chunks[line]?.sourcePosition &&
+    if (moved && rawPosition === null && validLegacyLine && chunks[line]?.sourcePosition &&
         readBookProgress(filename, "line") === rawLine && readBookProgress(filename, "position") === null) {
         writeBookProgress(filename, "position", JSON.stringify(chunks[line].sourcePosition));
     }

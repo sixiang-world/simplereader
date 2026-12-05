@@ -1,7 +1,7 @@
 import * as CONFIG from "../../config/index.js";
 import { cbReg } from "../../../../shared/core/callback/callback-registry.js";
 import { parseSourcePosition, resolveSourcePosition } from "../../../../shared/core/text/source-position.js";
-import { parseEpubPosition } from "../epub/epub-position.js";
+import { parseEpubPosition, resolveEpubPosition } from "../epub/epub-position.js";
 import { readBookProgress, writeBookProgress } from "../../core/book-progress.js";
 import { setHistory } from "../../utils/helpers/reader.js";
 
@@ -37,7 +37,7 @@ function bookmarksFor(bookId) {
 
 function supportsBookmarks() {
     return !CONFIG.CONST_CONFIG.ANONYMOUS_MODE && !CONFIG.VARS.INIT && CONFIG.VARS.BOOK_ID &&
-        (CONFIG.VARS.EPUB_SESSION || !CONFIG.VARS.IS_EPUB) && CONFIG.VARS.FILE_CONTENT_CHUNKS.some(chunk => parsePosition(chunk?.sourcePosition));
+        CONFIG.VARS.FILE_CONTENT_CHUNKS.some(chunk => parsePosition(chunk?.sourcePosition));
 }
 
 function clearBookmarkControls() {
@@ -173,11 +173,13 @@ export function refreshBookmarkControls(reader) {
                 try {
                     if (epub && bookmark.position.kind === "epub") {
                         opened = await epub.openPosition(bookmark.position, signal);
-                    } else if (!epub && bookmark.position.kind === "txt") {
-                        const target = resolveSourcePosition(chunks, bookmark.position);
-                        if (target && await reader.gotoLine(target.index, false, false) === 0 &&
+                    } else if (!epub) {
+                        const target = bookmark.position.kind === "epub"
+                            ? resolveEpubPosition(chunks, bookmark.position)
+                            : resolveSourcePosition(chunks, bookmark.position)?.index;
+                        if (Number.isSafeInteger(target) && await reader.gotoLine(target, false, false) === 0 &&
                             isCurrent() && !signal.aborted && chunks === CONFIG.VARS.FILE_CONTENT_CHUNKS) {
-                            setHistory(bookId, target.index);
+                            setHistory(bookId, target);
                             opened = true;
                         }
                     }

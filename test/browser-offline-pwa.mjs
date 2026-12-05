@@ -15,7 +15,7 @@ const scratch = await mkdtemp(join(tmpdir(), 'simplereader-pwa-'));
 const profile = join(scratch, 'chrome');
 const bDist = join(scratch, 'build-b');
 const trueLegacy = process.env.SIMPLE_READER_PRE_PWA_DIST ? resolve(process.env.SIMPLE_READER_PRE_PWA_DIST) : null;
-const query = '?ui_language=en&auto_open_last_book=false&t2s_enabled=true&t2s_auto_detect=false';
+const query = '?ui_language=en&auto_open_last_book=false&t2s_enabled=true&t2s_auto_detect=false&epub_chapter_mode=true';
 const mime = { '.html':'text/html', '.js':'application/javascript', '.mjs':'application/javascript',
     '.css':'text/css', '.json':'application/json',
     '.png':'image/png', '.svg':'image/svg+xml', '.woff2':'font/woff2' };

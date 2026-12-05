@@ -100,7 +100,7 @@ class Footnotes {
         // Add global event listeners
         document.addEventListener("click", event => {
             const anchor = event.target.closest?.("#content a[rel='footnote']");
-            if (anchor && CONFIG.VARS.EPUB_SESSION) {
+            if (anchor && CONFIG.VARS.IS_EPUB) {
                 event.preventDefault();
                 this.#showFootnote(anchor, true);
             } else if (!event.target.closest?.(this.FOOTNOTE_DIV_ID)) {
@@ -170,12 +170,12 @@ class Footnotes {
         const target = resolveFootnoteTarget($link[0]);
         if (!href.startsWith("#") && !target?.fragment) return;
         const id = target?.fragment || href.slice(1);
-        const session = CONFIG.VARS.EPUB_SESSION;
+        const source = CONFIG.VARS.EPUB_FOOTNOTE_SOURCE;
         const request = ++this._footnoteRequest;
         let fetched = null;
-        if (session && target && !Object.hasOwn(CONFIG.VARS.FOOTNOTE_MAP, target.key)) {
-            fetched = await session.readFootnote(target);
-            if (session !== CONFIG.VARS.EPUB_SESSION || session.signal.aborted ||
+        if (source && target && !Object.hasOwn(CONFIG.VARS.FOOTNOTE_MAP, target.key)) {
+            fetched = await source.read(target);
+            if (source !== CONFIG.VARS.EPUB_FOOTNOTE_SOURCE || source.signal.aborted ||
                 request !== this._footnoteRequest || !$link[0]?.isConnected) return;
         }
 

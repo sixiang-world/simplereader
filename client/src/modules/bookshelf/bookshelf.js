@@ -1395,7 +1395,9 @@ export const bookshelf = {
 
             // Listen for saveProcessedBook event
             register("saveProcessedBook", async (e) => {
-                await this.db.updateProcessedBook(e.name, e);
+                // Both EPUB modes re-open the original. Don't retain a whole-book
+                // copy (including expanded images) that will never be reused.
+                if (!e.is_epub) await this.db.updateProcessedBook(e.name, e);
             });
 
             // (v2 refactor) The saveProcessedBookFromServer listener and the

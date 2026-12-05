@@ -31,11 +31,14 @@ export function resolveEpubPosition(chunks, saved) {
     return signatures.length === 1 ? signatures[0] : null;
 }
 
+export function firstLineOfEpubChapter(chunks, saved) {
+    return saved ? chunks.findIndex(chunk => sameChapter(chunk?.sourcePosition, saved)) : -1;
+}
+
 export function findEpubPosition(chunks, saved) {
     // An ordinary reopen may start the saved chapter if its exact paragraph
     // changed. A bookmark explicitly requested by the reader never falls back.
-    return resolveEpubPosition(chunks, saved) ??
-        (saved ? Math.max(0, chunks.findIndex(chunk => sameChapter(chunk?.sourcePosition, saved))) : 0);
+    return resolveEpubPosition(chunks, saved) ?? Math.max(0, firstLineOfEpubChapter(chunks, saved));
 }
 
 export function saveEpubPosition(bookId, chunks, index) {

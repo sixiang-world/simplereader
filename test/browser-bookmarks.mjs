@@ -142,7 +142,7 @@ await withBrowserTest(async ({ browser, productionURL, baseURL }) => {
         };
         Worker.prototype.terminate = function () { window.readerArchivesStopped++; return stop.call(this); };
     });
-    const base = productionURL + '/reader/?ui_language=en';
+    const base = productionURL + '/reader/?ui_language=en&epub_chapter_mode=true';
     let first, second, epubBook, bytes;
     try {
         await boot(page, base);
