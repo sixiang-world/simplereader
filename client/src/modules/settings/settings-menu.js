@@ -126,6 +126,7 @@ export class SettingsMenu {
         }
 
         // Show the menu
+        this.refreshNavigationLabels();
         this.settingsMenu.style.display = "flex";
         this.settingsMenu.style.zIndex = "10001";
         // this.settingsMenu.style.visibility = "visible";
@@ -139,6 +140,9 @@ export class SettingsMenu {
         // this.overlay.style.visibility = "visible";
         this.overlay.classList.remove("hide");
         this.overlay.classList.add("show");
+
+        CONFIG.DOM_ELEMENT.SETTINGS_BUTTON?.setAttribute("aria-expanded", "true");
+        this.settingsMenu.querySelector(".tab-button.active")?.focus({ preventScroll: true });
 
         // Add ESC key listener
         document.addEventListener("click", this.#handleClose);
@@ -158,6 +162,18 @@ export class SettingsMenu {
         requestAnimationFrame(() => {
             this.isShowing = false;
         });
+    }
+
+    /** Keep real button names and the visible heading in sync with the live UI language. */
+    refreshNavigationLabels() {
+        if (!this.settingsMenu) return;
+        const style = getComputedStyle(document.documentElement);
+        this.settingsMenu.querySelector("#settings-heading").textContent = style.getPropertyValue("--ui_tooltip_settings").trim();
+        this.settingsMenu.querySelector("#settings-close").setAttribute("aria-label", style.getPropertyValue("--ui_library_backup_close").trim());
+        for (const button of this.settingsMenu.querySelectorAll(".tab-button")) {
+            const label = style.getPropertyValue("--ui_setting_tab_" + button.dataset.tab.replaceAll("-", "_")).trim().replace(/^"|"$/g, "");
+            if (label) button.setAttribute("aria-label", label);
+        }
     }
 
     /**
@@ -183,7 +199,7 @@ export class SettingsMenu {
 
             const tempMenu = this.settingsMenu;
             setTimeout(() => {
-                if (tempMenu) {
+                if (tempMenu && tempMenu.classList.contains("hide")) {
                     tempMenu.style.display = "none";
                     tempMenu.style.zIndex = "-1";
                     // tempMenu.style.visibility = "hidden";
@@ -208,7 +224,7 @@ export class SettingsMenu {
 
             const tempOverlay = this.overlay;
             setTimeout(() => {
-                if (tempOverlay) {
+                if (tempOverlay && tempOverlay.classList.contains("hide")) {
                     tempOverlay.style.display = "none";
                     tempOverlay.style.zIndex = "-1";
                     // tempOverlay.style.visibility = "hidden";
@@ -216,10 +232,11 @@ export class SettingsMenu {
             }, 150);
         }
 
-        // Manually remove focus from settings button
+        // Return keyboard focus to the same gear after dismissing settings.
         const settingsBtn = CONFIG.DOM_ELEMENT.SETTINGS_BUTTON;
         if (settingsBtn) {
-            settingsBtn.blur();
+            settingsBtn.setAttribute("aria-expanded", "false");
+            settingsBtn.focus({ preventScroll: true });
         }
 
         // Remove global wheel event handler
@@ -247,6 +264,8 @@ export class SettingsMenu {
 
         // Remove the menu
         if (this.settingsMenu) {
+            const library = this.settingsMenu.querySelector("#library-management");
+            if (library) document.getElementById("settings-library-parking")?.appendChild(library);
             this.settingsMenu.remove();
             this.settingsMenu = null;
         }
@@ -285,6 +304,9 @@ export class SettingsMenu {
         const menu = document.createElement("div");
         menu.setAttribute("id", "settings-menu");
         menu.className = "settings-modal";
+        menu.setAttribute("role", "dialog");
+        menu.setAttribute("aria-modal", "true");
+        menu.setAttribute("aria-labelledby", "settings-heading");
         menu.style.display = "none";
         // menu.style.visibility = "hidden";
         menu.style.zIndex = "-1";
@@ -459,6 +481,11 @@ export class SettingsMenu {
                 // These are dispatched to dedicated creators before the schema lookup below,
                 // so the schema-map lookup never throws on them. See MENU_SCHEMA docs for
                 // the full list of virtual items.
+                if (itemId === "__library_management") {
+                    const library = document.getElementById("library-management");
+                    if (library) tab.appendChild(library);
+                    continue;
+                }
                 if (itemId === "__config_share_url") {
                     tab.appendChild(this.#createShareURLItem());
                     continue;
@@ -651,6 +678,14 @@ export class SettingsMenu {
     #createTopRow() {
         const topRow = document.createElement("div");
         topRow.setAttribute("id", "settings-top-row");
+        const heading = document.createElement("h2");
+        heading.id = "settings-heading";
+        const close = document.createElement("button");
+        close.id = "settings-close";
+        close.type = "button";
+        close.textContent = "×";
+        close.addEventListener("click", () => this.hide());
+        topRow.append(heading, close);
         return topRow;
     }
 
@@ -1063,7 +1098,18 @@ export class SettingsMenu {
      */
     #handleClose = (e) => {
         // Don't close the settings menu if it's in the process of being shown
-        if (this.isShowing) {
+        if (this.isShowing || this.settingsMenu?.querySelector(".library-backup-dialog[open]")) {
+            return;
+        }
+
+        if (e.type === "keydown" && e.key === "Tab") {
+            const items = [...this.settingsMenu.querySelectorAll('button:not(:disabled),a[href],input:not(:disabled),select:not(:disabled),[tabindex="0"]')]
+                .filter(node => node.tabIndex >= 0 && node.getClientRects().length && getComputedStyle(node).visibility === "visible");
+            const end = e.shiftKey ? items[0] : items.at(-1);
+            if (end && end === document.activeElement) {
+                e.preventDefault();
+                (e.shiftKey ? items.at(-1) : items[0]).focus();
+            }
             return;
         }
 

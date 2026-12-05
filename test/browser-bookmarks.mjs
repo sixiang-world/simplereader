@@ -117,14 +117,15 @@ async function atPassage(page, target) {
 }
 async function restore(page, bytes, pattern) {
     const controls = page.locator('#library-backup-controls');
-    await page.locator('#open-library-management').click();
+    await page.locator('#setting-btn').click();
+    await page.locator('#setting-tab-general').click();
     const chooser = page.waitForEvent('filechooser');
     await controls.locator('button').nth(1).click();
     await (await chooser).setFiles({ name: 'bookmarks.zip', mimeType: 'application/zip', buffer: bytes });
     const dialog = page.locator('.library-backup-dialog');
     await dialog.getByRole('status').getByText(pattern).waitFor();
     await dialog.locator('button').first().click();
-    await page.locator('#close-library-management').click();
+    await page.locator('#settings-close').click();
 }
 
 await withBrowserTest(async ({ browser, productionURL, baseURL }) => {
@@ -265,7 +266,8 @@ await withBrowserTest(async ({ browser, productionURL, baseURL }) => {
         await closeReader(page);
 
         const started = page.waitForEvent('download');
-        await page.locator('#open-library-management').click();
+        await page.locator('#setting-btn').click();
+        await page.locator('#setting-tab-general').click();
         await page.locator('#library-backup-controls button').first().click();
         await page.locator('.library-backup-dialog a[download]').click();
         bytes = await readFile(await (await started).path());

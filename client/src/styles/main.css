@@ -191,8 +191,7 @@ To Offset the anchor link to clear fixed header
     font: 700 1em var(--fontFamily_ui);
     cursor: pointer;
 }
-#open-reader-files:focus-visible,
-#open-library-management:focus-visible {
+#open-reader-files:focus-visible {
     outline: 2px solid var(--mainColor_active);
     outline-offset: 2px;
 }

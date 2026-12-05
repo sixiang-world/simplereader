@@ -58,14 +58,16 @@ await withBrowserTest(async ({ browser, productionURL }) => {
         await separatedOnShelf();
         assert.equal(await management.isVisible(), false);
         assert.equal(await page.locator('#reader-offline-status').isVisible(), false);
-        const manage = page.getByRole('button', { name: 'Library management' });
+        assert.equal(await page.getByRole('button', { name: 'Library management' }).count(), 0);
+        const manage = page.getByRole('button', { name: 'Settings', exact: true });
         await fits(manage, 44);
         await manage.tap();
+        await page.getByRole("button", { name: "General", exact: true }).tap();
         await management.getByRole('status').getByText(/offline/i).waitFor();
         assert.equal(await management.getByRole('button', { name: /Export library/i }).isVisible(), true);
         assert.equal(await management.getByRole('button', { name: /Restore library/i }).isVisible(), true);
-        await management.getByRole('button', { name: 'Close' }).tap();
-        assert.equal(await page.evaluate(() => document.activeElement.id), 'open-library-management');
+        await page.locator('#settings-close').tap();
+        assert.equal(await page.evaluate(() => document.activeElement.id), 'setting-btn');
 
         const [chooser] = await Promise.all([page.waitForEvent('filechooser'), chooserButton.tap()]);
         await chooser.setFiles({ name: 'quiet.epub', mimeType: 'application/epub+zip', buffer: await createBook() });

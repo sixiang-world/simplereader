@@ -467,10 +467,14 @@
     --ui_reader_search_cancelled_en: Search cancelled;
     --ui_reader_search_partial_zh: 未找到匹配，部分章节无法读取;
     --ui_reader_search_partial_en: No match in readable chapters;
+    --ui_library_title_zh: 书库管理;
+    --ui_library_title_en: Library management;
+    --ui_library_summary_zh: 将原书、阅读进度和书签备份为 ZIP，或从备份恢复。已有书籍不会被覆盖。;
+    --ui_library_summary_en: Back up books, reading progress and bookmarks to a ZIP, or restore a backup without overwriting existing books.;
     --ui_library_backup_export_zh: 导出书库;
-    --ui_library_backup_export_en: Export library;
-    --ui_library_backup_restore_zh: 恢复书库;
-    --ui_library_backup_restore_en: Restore library;
+    --ui_library_backup_export_en: Export library ZIP;
+    --ui_library_backup_restore_zh: 导入书库备份;
+    --ui_library_backup_restore_en: Restore library from ZIP;
     --ui_library_backup_download_zh: 下载这一卷;
     --ui_library_backup_download_en: Download this volume;
     --ui_library_backup_next_zh: 准备下一卷;
@@ -977,6 +981,8 @@
     --ui_reader_search_failed: var(--ui_reader_search_failed_zh);
     --ui_reader_search_cancelled: var(--ui_reader_search_cancelled_zh);
     --ui_reader_search_partial: var(--ui_reader_search_partial_zh);
+    --ui_library_title: var(--ui_library_title_zh);
+    --ui_library_summary: var(--ui_library_summary_zh);
     --ui_library_backup_export: var(--ui_library_backup_export_zh);
     --ui_library_backup_restore: var(--ui_library_backup_restore_zh);
     --ui_library_backup_download: var(--ui_library_backup_download_zh);
@@ -1214,6 +1220,8 @@
     --ui_reader_search_failed: var(--ui_reader_search_failed_en);
     --ui_reader_search_cancelled: var(--ui_reader_search_cancelled_en);
     --ui_reader_search_partial: var(--ui_reader_search_partial_en);
+    --ui_library_title: var(--ui_library_title_en);
+    --ui_library_summary: var(--ui_library_summary_en);
     --ui_library_backup_export: var(--ui_library_backup_export_en);
     --ui_library_backup_restore: var(--ui_library_backup_restore_en);
     --ui_library_backup_download: var(--ui_library_backup_download_en);

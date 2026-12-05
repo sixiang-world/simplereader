@@ -90,15 +90,17 @@
                     <span id="dropzone-text" class="uifont prevent-select dropzone-text-default dropzone-text-loading-text" aria-hidden="true"></span>
                 </button>
             </div>
-            <button id="open-library-management" type="button" aria-haspopup="dialog" aria-controls="library-management" aria-describedby="reader-offline-status">书库管理</button>
-            <dialog id="library-management" class="library-management-dialog" aria-labelledby="library-management-title">
-                <header>
-                    <h2 id="library-management-title">书库管理</h2>
-                    <form method="dialog"><button id="close-library-management" type="submit">关闭</button></form>
-                </header>
+        </div>
+
+        <!-- Offline and bookshelf callbacks hold these nodes across settings menu rebuilds.
+             Park them out of the UI when settings is disabled or between menu instances. -->
+        <div id="settings-library-parking" hidden>
+            <section id="library-management" aria-labelledby="library-management-title">
+                <h2 id="library-management-title" data-library-label="title">书库管理</h2>
+                <p class="library-summary" data-library-label="summary">将原书、阅读进度和书签备份为 ZIP，或从备份恢复。已有书籍不会被覆盖。</p>
                 <div id="library-backup-controls" hidden></div>
                 <p id="reader-offline-status" role="status"></p>
-            </dialog>
+            </section>
         </div>
 
         <!-- Loading screen -->

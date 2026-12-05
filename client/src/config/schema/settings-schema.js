@@ -588,6 +588,7 @@ const MENU_SCHEMA = [
         id: "general",
         order: 5,
         content: [
+            { order: 0, items: ["__library_management"] },
             {
                 section: "setting_separator_ui",
                 order: 1,

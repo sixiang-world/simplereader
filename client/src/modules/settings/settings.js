@@ -773,6 +773,7 @@ const settings = {
         }
         if (isVariableDefined(elements.settingsButton)) {
             elements.settingsButton.dataset.title = CONFIG.RUNTIME_VARS.STYLE.ui_tooltip_settings;
+            elements.settingsButton.setAttribute("aria-label", elements.settingsButton.dataset.title);
         }
         if (isVariableDefined(elements.helpButton)) {
             elements.helpButton.dataset.title = CONFIG.RUNTIME_VARS.STYLE.ui_tooltip_help;
@@ -810,6 +811,8 @@ const settings = {
                 });
             }
         }
+
+        this.settingsMenu?.refreshNavigationLabels();
 
         // Update tooltips content
         cbReg.go("updateCustomTooltip");
@@ -986,9 +989,9 @@ const settings = {
      */
     init() {
         const $button =
-            $(`<div id="setting-btn" class="btn-icon hasTitle" data-title="${CONFIG.RUNTIME_VARS.STYLE.ui_tooltip_settings}">
+            $(`<button type="button" id="setting-btn" class="btn-icon hasTitle reader-toolbar-button" aria-haspopup="dialog" aria-controls="settings-menu" aria-expanded="false" aria-label="${CONFIG.RUNTIME_VARS.STYLE.ui_tooltip_settings}" data-title="${CONFIG.RUNTIME_VARS.STYLE.ui_tooltip_settings}">
             ${ICONS.SETTINGS}
-            </div>`);
+            </button>`);
 
         $button.on("click", () => {
             (() => {

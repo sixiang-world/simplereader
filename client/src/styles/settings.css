@@ -995,3 +995,105 @@ dialog::backdrop {
     padding-block: 10px;
     flex-shrink: 0;
 }
+
+/* Library tools live in General, alongside (not mixed up with) settings JSON. */
+#settings-top-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: .3rem .7rem .3rem 1.25rem;
+    flex: none;
+}
+#settings-heading, #library-management h2 {
+    margin: 0;
+    color: var(--fontColor);
+    font: 600 1.05rem/1.3 var(--fontFamily_ui);
+    text-align: start;
+}
+#settings-close {
+    color: var(--fontInfoColor);
+    background: transparent;
+    border: 0;
+    border-radius: .4rem;
+    min-width: 44px;
+    min-height: 44px;
+    font: 1.5rem/1 var(--fontFamily_ui);
+    cursor: pointer;
+}
+#library-management {
+    flex: none;
+    box-sizing: border-box;
+    margin: .4rem 1.25rem .35rem 0;
+    padding: 1rem;
+    text-align: start;
+    border: 1px solid var(--borderColor);
+    border-radius: .55rem;
+    background: var(--bgColor);
+    color: var(--fontColor);
+}
+.library-summary, #reader-offline-status {
+    margin: .4rem 0 0;
+    color: var(--fontInfoColor);
+    font: .88rem/1.55 var(--fontFamily_ui);
+    text-align: start;
+}
+#library-management:not(:has(#library-backup-controls:not([hidden]))) .library-summary,
+#library-management:not(:has(#library-backup-controls:not([hidden]), #reader-offline-status:not(:empty))),
+#reader-offline-status:empty { display: none; }
+#reader-offline-status:not(:empty) {
+    padding-top: .6rem;
+    margin-top: .6rem;
+    border-top: 1px dashed var(--borderColor);
+}
+#library-backup-controls:not([hidden]) { display: flex; flex-wrap: wrap; gap: .45rem; margin-top: .7rem; }
+#library-backup-controls > button, .library-backup-dialog > :is(button, a):not([hidden]) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .4rem;
+    box-sizing: border-box;
+    min-height: 44px;
+    padding: .45rem .75rem;
+    font: .95rem/1.3 var(--fontFamily_ui);
+    color: var(--fontColor);
+    border: 1px solid var(--borderColor);
+    background: var(--bgColor);
+    border-radius: .45rem;
+    cursor: pointer;
+}
+#library-backup-controls > button:is(:hover, :focus-visible),
+.library-backup-dialog > :is(button, a):hover, #settings-close:hover { background: var(--btnHoverColor); }
+#settings-menu :is(.tab-button, #settings-close, #library-backup-controls button):focus-visible {
+    outline: 2px solid var(--mainColor_active);
+    outline-offset: -2px;
+}
+.library-backup-dialog {
+    box-sizing: border-box;
+    inline-size: min(28rem, calc(100vw - 2rem));
+    max-block-size: calc(100dvh - 2rem);
+    padding: 1rem;
+    border: 1px solid var(--borderColor);
+    border-radius: .6rem;
+    color: var(--fontColor);
+    background: var(--bgColor);
+    overflow-wrap: anywhere;
+    font: 1rem/1.55 var(--fontFamily_ui);
+}
+.library-backup-dialog::backdrop { background: rgba(0, 0, 0, .35); }
+.library-backup-dialog:not([open]) { display: none; }
+.library-backup-dialog > :is(a,button) { margin-inline-end: .45rem; }
+@media (max-width: 580px) {
+    #settings-menu { width: calc(100vw - 1rem); max-width: none; height: min(39rem, 94dvh); max-height: 94dvh; }
+    #settings-menu .settings-container { flex-direction: column; overflow: hidden; }
+    #settings-menu .settings-tabs {
+        display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+        width: auto; flex: none; gap: .1rem; padding: 0 .6rem .45rem;
+        border-bottom: 1px solid var(--borderColor);
+    }
+    #settings-menu .tab-button { margin: 0; min-height: 44px; padding: .2rem; font-size: .88rem; }
+    #settings-menu .settings-content { min-width: 0; padding: 0 .6rem; overflow: hidden; }
+    #settings-menu .tab-content.active { box-sizing: border-box; padding-bottom: 1rem; }
+    #library-management { margin: .65rem .15rem .2rem; padding: .8rem; }
+    #settings-bottom-row { padding: .55rem .85rem; }
+}
+.library-backup-dialog h3 { margin: 0 0 .35rem; font: 600 1rem/1.4 var(--fontFamily_ui); color: var(--fontColor); }

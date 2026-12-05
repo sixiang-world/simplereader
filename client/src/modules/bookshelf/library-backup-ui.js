@@ -24,6 +24,8 @@ export function installBackupControls(container, db, refresh) {
         const dialog = document.createElement("dialog");
         dialog.className = "library-backup-dialog";
         dialog.setAttribute("aria-label", title);
+        const heading = document.createElement("h3");
+        heading.textContent = title;
         const status = document.createElement("p");
         status.setAttribute("role", "status");
         status.textContent = label("working");
@@ -31,9 +33,9 @@ export function installBackupControls(container, db, refresh) {
         close.type = "button";
         close.textContent = label("close");
         close.onclick = () => dialog.close();
-        dialog.append(status, close);
+        dialog.append(heading, status, close);
         dialog.addEventListener("close", () => dialog.remove(), { once: true });
-        document.body.append(dialog);
+        container.parentElement.append(dialog);
         dialog.showModal();
         return { dialog, status };
     }

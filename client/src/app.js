@@ -485,15 +485,12 @@ function setupDropzoneListeners() {
         });
         const choose = document.getElementById("open-reader-files");
         choose?.addEventListener("click", openFileSelector);
-        const management = document.getElementById("library-management");
-        const manage = document.getElementById("open-library-management");
-        manage?.addEventListener("click", () => management?.showModal());
         const refresh = () => {
-            choose?.setAttribute("aria-label", getComputedStyle(document.documentElement).getPropertyValue("--ui_open_reader_files").trim());
-            const english = document.documentElement.dataset.lang === "en";
-            const title = english ? "Library management" : "书库管理";
-            manage.textContent = document.getElementById("library-management-title").textContent = title;
-            document.getElementById("close-library-management").textContent = english ? "Close" : "关闭";
+            const style = getComputedStyle(document.documentElement);
+            choose?.setAttribute("aria-label", style.getPropertyValue("--ui_open_reader_files").trim());
+            for (const node of document.querySelectorAll("[data-library-label]")) {
+                node.textContent = style.getPropertyValue(`--ui_library_${node.dataset.libraryLabel}`).trim();
+            }
         };
         new MutationObserver(refresh).observe(document.documentElement, { attributes: true, attributeFilter: ["data-lang"] });
         refresh();
