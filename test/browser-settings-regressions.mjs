@@ -27,7 +27,11 @@ await withBrowserTest(async ({ browser, baseURL }) => {
     await page.locator("#setting-tab-general").click();
     await page.getByRole("button", { name: "Export settings", exact: true }).waitFor({ state: "visible" });
     await page.getByRole("button", { name: "Import settings", exact: true }).waitFor({ state: "visible" });
-    const card = page.locator("#general > .settings-file-actions:last-child");
+    const group = page.locator("#general > #settings-backup-migration:last-child");
+    assert.equal(await group.locator("#library-management + .settings-file-actions").count(), 1);
+    assert.equal(await page.locator("#general > .share-url-wrapper + #settings-backup-migration").count(), 1);
+    await group.getByRole("heading", { name: "Backup and migration", exact: true }).waitFor();
+    const card = group.locator(".settings-file-actions");
     const exportConfig = card.getByRole("button", { name: "Export settings", exact: true });
     const importConfig = card.getByRole("button", { name: "Import settings", exact: true });
     assert.equal(await exportConfig.count(), 1);
@@ -74,6 +78,7 @@ await withBrowserTest(async ({ browser, baseURL }) => {
     assert.equal(actual.exported.settings.ui_language, "zh");
     assert.ok(!Object.hasOwn(actual.exported.settings, "config_sync_token"));
     assert.equal(syncRequests, 0);
+    await group.getByRole("heading", { name: "备份与迁移", exact: true }).waitFor();
     await page.getByRole("button", { name: "导出配置", exact: true }).waitFor({ state: "visible" });
     await page.getByRole("button", { name: "导入配置", exact: true }).waitFor({ state: "visible" });
     await page.reload({ waitUntil: "domcontentloaded" });

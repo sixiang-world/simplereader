@@ -484,17 +484,12 @@ export class SettingsMenu {
                 // These are dispatched to dedicated creators before the schema lookup below,
                 // so the schema-map lookup never throws on them. See MENU_SCHEMA docs for
                 // the full list of virtual items.
-                if (itemId === "__library_management") {
-                    const library = document.getElementById("library-management");
-                    if (library) tab.appendChild(library);
-                    continue;
-                }
                 if (itemId === "__config_share_url") {
                     tab.appendChild(this.#createShareURLItem());
                     continue;
                 }
-                if (itemId === "__settings_file") {
-                    tab.appendChild(this.#createSettingsFileItem());
+                if (itemId === "__backup_and_migration") {
+                    tab.appendChild(this.#createBackupAndMigration());
                     continue;
                 }
 
@@ -834,11 +829,27 @@ export class SettingsMenu {
         return wrapper;
     }
 
+    #createBackupAndMigration() {
+        const group = document.createElement("section");
+        group.id = "settings-backup-migration";
+        group.setAttribute("aria-labelledby", "settings-backup-migration-heading");
+
+        const heading = document.createElement("h2");
+        heading.id = "settings-backup-migration-heading";
+        heading.dataset.configLabel = "--ui_backup_migration_title";
+        group.append(heading);
+
+        const library = document.getElementById("library-management");
+        if (library) group.append(library);
+        group.append(this.#createSettingsFileItem());
+        return group;
+    }
+
     #createSettingsFileItem() {
         const wrapper = document.createElement("section");
         wrapper.className = "settings-file-actions";
         wrapper.setAttribute("aria-labelledby", "config-file-heading");
-        const heading = document.createElement("h2");
+        const heading = document.createElement("h3");
         heading.id = "config-file-heading";
         heading.dataset.configLabel = "--ui_separator_settings_file";
         const description = document.createElement("p");
