@@ -80,10 +80,10 @@
     --ui_dropZoneText_loading_3: "◕";
     --ui_dropZoneText_loading_4: "●";
     --ui_dropZoneText: "";
-    --ui_dropZoneText_zh: "拖拽文件到此处或双击选择";
-    --ui_dropZoneText_en: "Drag & drop files or double click to select";
-    --ui_dropZoneText_anonymous_zh: "拖拽文件到此处或双击选择（匿）";
-    --ui_dropZoneText_anonymous_en: "Drag & drop files or double click to select (anon)";
+    --ui_dropZoneText_zh: "拖拽文件到此处或选择文件";
+    --ui_dropZoneText_en: "Drag & drop or choose files";
+    --ui_dropZoneText_anonymous_zh: "拖拽文件到此处或选择文件（匿）";
+    --ui_dropZoneText_anonymous_en: "Drag & drop or choose files (anon)";
     --ui_readingProgress: "";
     --ui_readingProgress_zh: "阅读进度：";
     --ui_readingProgress_en: "Progress: "; /* Have to use chinese colon and replace it later */

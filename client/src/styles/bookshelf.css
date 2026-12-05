@@ -12,6 +12,7 @@
     display: grid;
     /* grid-gap: 2rem; */
     grid-template-rows: max-content 1fr;
+    grid-template-columns: minmax(0, 1fr);
     /* border-top: 0.5em dashed var(--mainColor_inactive); */
     border-top: 2px dashed var(--borderColor);
     z-index: 2000;
@@ -495,7 +496,6 @@
     z-index: 5;
     opacity: 0;
     pointer-events: none;
-    width: 100%;
     height: max-content;
     transition: opacity 0.2s ease-in-out;
     max-width: 100vw;
@@ -599,7 +599,8 @@
     color: var(--fontInfoColor) !important;
     margin: 0 30px !important;
 }
-.library-backup-dialog {
+.library-backup-dialog,
+.library-management-dialog {
     max-width: min(34rem, 90vw);
     color: var(--fontColor);
     background: var(--bgColor);
@@ -611,32 +612,85 @@
 .library-backup-dialog > :is(button, a) + :is(button, a) {
     margin-inline-start: 0.75rem;
 }
-#library-backup-controls {
+#open-library-management {
     position: absolute;
-    inset: auto 0 1rem;
+    inset-block-start: max(.3rem, env(safe-area-inset-top));
+    inset-inline-start: max(.65rem, env(safe-area-inset-left));
     z-index: 2001;
-    text-align: center;
-    pointer-events: none;
-}
-
-#library-backup-controls > button {
-    margin: 0.25rem;
-    pointer-events: auto;
-}
-
-#open-reader-files, #reader-offline-status {
-    position: absolute;
-    z-index: 2001;
-    inset-inline-start: 50%;
-    transform: translateX(-50%);
-}
-
-#open-reader-files { bottom: 3.75rem; min-height: 44px; padding-inline: .75rem; }
-#reader-offline-status {
-    bottom: 0;
-    margin: 0;
-    max-width: 90%;
+    min-block-size: 44px;
+    padding-inline: .65rem;
+    border: 0;
+    border-radius: 8px;
     color: var(--fontInfoColor);
-    text-align: center;
-    pointer-events: none;
+    background: transparent;
+    font: .9rem var(--fontFamily_ui);
+    cursor: pointer;
+}
+#open-library-management:hover { background: var(--btnHoverColor); }
+/* No site-wide warning. A dot marks the management entry when offline is degraded. */
+#dropZone:has(#reader-offline-status:is([data-offline-state="failed"], [data-offline-state="unavailable"], [data-offline-state="mismatch"], [data-offline-state="kept"])) #open-library-management::after {
+    content: "";
+    display: inline-block;
+    inline-size: .42em;
+    block-size: .42em;
+    margin-inline-start: .45em;
+    border-radius: 50%;
+    background: currentColor;
+    vertical-align: .18em;
+}
+#library-management,
+.library-backup-dialog {
+    box-sizing: border-box;
+    inline-size: min(32rem, calc(100% - 1.5rem));
+    max-inline-size: none;
+    max-block-size: calc(100dvh - 1.5rem);
+    border-radius: 8px;
+    font: 1rem var(--fontFamily_ui);
+}
+#library-management:not([open]),
+.library-backup-dialog:not([open]) { display: none; }
+#library-management > header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: .75rem;
+}
+#library-management h2 {
+    margin: 0;
+    font: 700 1.15rem var(--fontFamily_ui);
+}
+#library-backup-controls:not([hidden]) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .6rem;
+    margin-block: .8rem;
+}
+#library-management button,
+.library-backup-dialog > :is(button, a):not([hidden]) {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 44px;
+    box-sizing: border-box;
+    padding: .4rem .7rem;
+    border: 1px solid var(--borderColor);
+    border-radius: 6px;
+    color: var(--fontColor);
+    background: var(--bgColor);
+    font: inherit;
+    cursor: pointer;
+}
+#library-management button:hover,
+.library-backup-dialog > :is(button, a):not([hidden]):hover { background: var(--btnHoverColor); }
+#reader-offline-status {
+    margin: .6rem 0 0;
+    color: var(--fontInfoColor);
+    font: .9rem / 1.5 var(--fontFamily_ui);
+    text-align: start;
+}
+#reader-offline-status:empty { display: none; }
+@media (max-width: 500px) {
+    .bookshelf .booklist,
+    .booklist-filter-bar { margin-inline: .75rem; }
+    .booklist-filter-bar { padding-block: .5rem; }
+    .bookshelf .book { margin: 1.2rem .5rem; }
 }

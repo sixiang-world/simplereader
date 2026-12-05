@@ -86,14 +86,19 @@
                         <use href="#drop" />
                     </svg>
                 </div>
-                <h3
-                    id="dropzone-text"
-                    class="uifont prevent-select dropzone-text-default dropzone-text-loading-text"
-                ></h3>
+                <button id="open-reader-files" type="button" aria-label="选择文件">
+                    <span id="dropzone-text" class="uifont prevent-select dropzone-text-default dropzone-text-loading-text" aria-hidden="true"></span>
+                </button>
             </div>
-            <div id="library-backup-controls" hidden></div>
-            <button id="open-reader-files" type="button">选择文件</button>
-            <p id="reader-offline-status" role="status"></p>
+            <button id="open-library-management" type="button" aria-haspopup="dialog" aria-controls="library-management" aria-describedby="reader-offline-status">书库管理</button>
+            <dialog id="library-management" class="library-management-dialog" aria-labelledby="library-management-title">
+                <header>
+                    <h2 id="library-management-title">书库管理</h2>
+                    <form method="dialog"><button id="close-library-management" type="submit">关闭</button></form>
+                </header>
+                <div id="library-backup-controls" hidden></div>
+                <p id="reader-offline-status" role="status"></p>
+            </dialog>
         </div>
 
         <!-- Loading screen -->
@@ -272,6 +277,13 @@
 
         <!-- Button group -->
         <div id="main-btn-wrapper" class="main-btn-group">
+            <details id="reader-bookmarks" hidden></details>
+            <button id="reader-search-button" class="btn-icon hasTitle reader-toolbar-button" type="button" aria-label="搜索正文" hidden>
+                <svg aria-hidden="true" class="icon-nofill" viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round">
+                    <circle cx="10.5" cy="10.5" r="5.5" />
+                    <path d="m15 15 4.5 4.5" />
+                </svg>
+            </button>
             <!-- Dark mode toggle -->
             <input type="checkbox" id="darkmode-toggle" />
             <div id="darkmode-toggle-btn" class="btn-icon hasTitle">
@@ -303,8 +315,6 @@
             <!-- Bookshelf button -->
             <!-- Help button -->
         </div>
-
-        <details id="reader-bookmarks" hidden></details>
 
         <!-- Notifications -->
         <div id="notification-container"></div>

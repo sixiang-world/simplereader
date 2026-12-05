@@ -69,6 +69,7 @@ await withBrowserTest(async ({ browser, productionURL, baseURL }) => {
     const mark = page.locator('#content mark[data-search-highlight]');
     const content = page.locator('#content');
     async function jump(letter) {
+        if (!await page.locator('#reader-bookmarks').evaluate(el => el.open)) await page.locator('#reader-navigation').click();
         await page.locator('.epub-chapter-nav').getByRole('button', { name: 'Jump ' + letter }).click();
         await content.getByText('Chapter ' + letter + ' heading').waitFor();
     }

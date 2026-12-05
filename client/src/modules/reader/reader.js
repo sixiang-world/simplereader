@@ -126,11 +126,6 @@ export const reader = {
      */
     async _handleTOCClick(e) {
         const target = e.target;
-        const chapterButton = target.closest("button[data-epub-chapter]");
-        if (chapterButton) {
-            await CONFIG.VARS.EPUB_SESSION?.show(Number(chapterButton.dataset.epubChapter), chapterButton.dataset.fragment);
-            return;
-        }
         if (
             (target.tagName === "A" && target.id.startsWith("a")) ||
             (target.tagName === "SPAN" && target.id.startsWith("span"))
@@ -149,6 +144,11 @@ export const reader = {
      */
     processTOC() {
         this._tocList?.destroy();
+        if (CONFIG.VARS.EPUB_SESSION) {
+            this._tocList = null;
+            CONFIG.DOM_ELEMENT.TOC_CONTAINER.replaceChildren();
+            return null;
+        }
         const tocScroller = document.createElement("div");
         tocScroller.id = "toc-scroller";
 
@@ -227,29 +227,6 @@ export const reader = {
         const tocList = HyperList.create(tocContainer, tocConfig);
         this._tocList = tocList;
         CONFIG.DOM_ELEMENT.TOC_CONTAINER.replaceChildren(tocContainer);
-        const epub = CONFIG.VARS.EPUB_SESSION;
-        if (epub && epub.chapters.length > 1) {
-            const sections = document.createElement("nav");
-            sections.className = "epub-chapter-nav";
-            const authored = epub.entries.map(entry => ({ ...entry, index: epub.chapters.findIndex(chapter => chapter.path === entry.path) }))
-                .filter(entry => entry.index >= 0);
-            const covered = new Set(authored.map(entry => entry.index));
-            const entries = epub.chapters.flatMap((chapter, index) => covered.has(index)
-                ? authored.filter(entry => entry.index === index)
-                : [{ label: chapter.path.split("/").at(-1), index, level: 0 }]);
-            for (const entry of entries) {
-                const button = document.createElement("button");
-                button.type = "button";
-                button.dataset.epubChapter = entry.index;
-                if (entry.fragment) button.dataset.fragment = entry.fragment;
-                button.textContent = entry.label;
-                button.style.paddingInlineStart = `${Math.min(8, entry.level || 0)}em`;
-                if (entry.index === epub.index) button.setAttribute("aria-current", "location");
-                sections.append(button);
-            }
-            CONFIG.DOM_ELEMENT.TOC_CONTAINER.prepend(sections);
-        }
-
         return tocList;
     },
 

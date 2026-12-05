@@ -119,7 +119,8 @@
     display: flex;
     flex-direction: column;
     gap: 0.5em;
-    min-width: 300px;
+    box-sizing: border-box;
+    inline-size: min(28rem, calc(100% - 1.25rem));
     font-family: var(--fontFamily_ui);
 }
 
@@ -153,6 +154,7 @@
 
 #searchDlg .search-txt {
     flex: 1;
+    min-inline-size: 0;
     padding: 0.4em 0.6em;
     border: 1px solid var(--borderColor);
     border-radius: 4px;
@@ -270,19 +272,6 @@
     border-color: var(--mainColor_active);
 }
 
-.epub-chapter-nav {
-    display: grid;
-    gap: 0.25rem;
-    padding: 0.5rem;
-}
-
-.epub-chapter-nav button {
-    text-align: start;
-    overflow-wrap: anywhere;
-    color: inherit;
-    font: inherit;
-}
-
 #searchDlg .search-regex-option {
     display: flex;
     align-items: center;
@@ -301,41 +290,118 @@
     margin-block-start: .3em;
 }
 
-#reader-bookmarks {
-    --bookmark-inset: calc(var(--ui_btnGap, 1rem) + var(--ui_scrollBarWidth, 0px) +
-        var(--ui_btnOffset, 0px) + max(2rem, var(--ui_btnSize, 1.5rem)) + .65rem);
+/* Keep the old paper, pagination, and toolbar. The extra navigation exists only when invoked. */
+[data-reader-epub-menu] .sidebar-splitview-container {
+    grid-template-columns: minmax(0, 1fr);
+}
+[data-reader-epub-menu] :is(.sidebar-splitview-sidebar, .sidebar-splitview-gap) {
+    display: none;
+}
+[data-reader-epub-menu] #content {
+    padding-inline-start: max(1rem, 5vw, calc((100% - 80rem) / 2));
+    padding-inline-end: max(1rem, 10vw, calc((100% - 80rem) / 2 + 5vw));
+}
+.reader-toolbar-button {
+    position: relative;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--fontInfoColor);
+}
+.reader-toolbar-button[hidden] { display: none; }
+.reader-toolbar-button:is(:focus-visible, :hover),
+#reader-bookmarks[open] > summary {
+    background: var(--btnHoverColor);
+    outline-offset: 2px;
+}
+#reader-bookmarks > summary { list-style: none; }
+#reader-bookmarks > summary::-webkit-details-marker { display: none; }
+.reader-sr-label {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+    white-space: nowrap;
+}
+.reader-navigation-panel {
     position: fixed;
-    inset-inline-end: var(--bookmark-inset);
-    inset-block-end: max(2.9rem, env(safe-area-inset-bottom));
-    z-index: 900;
+    inset-inline-end: calc(var(--ui_btnGap) + var(--ui_scrollBarWidth) + var(--ui_btnOffset) + 2.5rem);
+    inset-block-end: max(2.85rem, env(safe-area-inset-bottom));
+    inline-size: min(26rem, calc(100vw - 5rem));
+    max-block-size: min(62vh, 27rem);
+    max-block-size: min(62dvh, 27rem);
     box-sizing: border-box;
-    max-inline-size: min(23rem, calc(100vw - var(--bookmark-inset) - .65rem));
+    overflow: auto;
+    overscroll-behavior: contain;
     color: var(--fontColor);
     background: var(--bgColor);
     border: 1px solid var(--borderColor);
-    border-radius: .55rem;
-    padding: .35rem .55rem;
+    border-radius: 8px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, .15);
+    padding: .75rem;
     font: 1rem var(--fontFamily_ui);
 }
-
-#reader-bookmarks summary { cursor: pointer; padding: .3rem .2rem; }
-#reader-bookmarks button { font: inherit; min-block-size: 2rem; overflow-wrap: anywhere; }
-#reader-bookmarks [role=status] { margin: .3rem 0; }
-
-#reader-bookmarks ul {
-    max-block-size: min(40vh, 15rem);
+.reader-navigation-panel h2,
+.reader-navigation-panel h3 {
+    margin: .25rem 0;
+    color: var(--fontColor);
+    font: 700 1rem var(--fontFamily_ui);
+    text-align: start;
+}
+.reader-navigation-panel h3 { font-size: .85rem; }
+.reader-navigation-panel section + section,
+.reader-navigation-panel nav + section {
+    margin-block-start: .5rem;
+    padding-block-start: .5rem;
+    border-block-start: 1px solid var(--borderColor);
+}
+.reader-navigation-panel button {
+    min-block-size: 2rem;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    padding: .25rem .5rem;
+    color: var(--fontColor);
+    background: transparent;
+    cursor: pointer;
+    font: inherit;
+    overflow-wrap: anywhere;
+}
+.reader-navigation-panel button:hover { background: var(--btnHoverColor); }
+.reader-navigation-panel button:focus-visible { outline: 2px solid var(--mainColor_active); outline-offset: -2px; }
+.reader-navigation-panel :is(button[aria-current], section > button) {
+    color: var(--mainColor_active);
+    border-color: var(--borderColor);
+}
+.reader-navigation-panel .epub-chapter-nav > div {
+    display: grid;
+    gap: .1rem;
+    max-block-size: min(27vh, 13rem);
     overflow: auto;
     overscroll-behavior: contain;
-    list-style: none;
-    margin: .4rem 0 0;
-    padding: 0 .1rem;
 }
-
-#reader-bookmarks li {
+.reader-navigation-panel .epub-chapter-nav button {
+    padding-inline-start: calc(.5rem + var(--toc-depth, 0) * .7rem);
+    text-align: start;
+}
+.reader-navigation-panel p { margin: .25rem 0; font: .9rem var(--fontFamily_ui); text-align: start; }
+.reader-navigation-panel p:empty { display: none; }
+.reader-navigation-panel ul { list-style: none; margin: .35rem 0 0; padding: 0; }
+.reader-navigation-panel li {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     gap: .45rem;
-    margin-block-end: .45rem;
 }
+.reader-navigation-panel li button:first-child { text-align: start; }
 
-#reader-bookmarks li button:first-child { text-align: start; }
+@media (max-width: 500px) {
+    .reader-toolbar-button { min-inline-size: 44px; min-block-size: 44px; }
+    .reader-navigation-panel,
+    #searchDlg { inset-block-end: max(.65rem, env(safe-area-inset-bottom)); }
+    .reader-navigation-panel { inset-inline-end: 3.35rem; inline-size: min(26rem, calc(100% - 4rem)); }
+    .reader-navigation-panel button,
+    #searchDlg :is(button, .search-txt) { min-block-size: 44px; }
+    #searchDlg { padding: .7rem; z-index: 1006; }
+    #searchDlg .search-txt { font-size: 1rem; }
+    [data-reader-epub-menu] #content { padding-inline: 1rem max(2rem, 11vw); }
+}

@@ -480,14 +480,23 @@ function setupDropzoneListeners() {
     const overlay = CONFIG.DOM_ELEMENT.DROPZONE_OVERLAY;
     if (isVariableDefined(dropzone) && isVariableDefined(overlay)) {
         // Double click to open file selector
-        dropzone.addEventListener("dblclick", openFileSelector);
+        dropzone.addEventListener("dblclick", event => {
+            if (!event.target.closest("button, dialog, a")) openFileSelector();
+        });
         const choose = document.getElementById("open-reader-files");
         choose?.addEventListener("click", openFileSelector);
-        if (choose) {
-            const refresh = () => { choose.textContent = getComputedStyle(document.documentElement).getPropertyValue("--ui_open_reader_files").trim(); };
-            new MutationObserver(refresh).observe(document.documentElement, { attributes: true, attributeFilter: ["data-lang"] });
-            refresh();
-        }
+        const management = document.getElementById("library-management");
+        const manage = document.getElementById("open-library-management");
+        manage?.addEventListener("click", () => management?.showModal());
+        const refresh = () => {
+            choose?.setAttribute("aria-label", getComputedStyle(document.documentElement).getPropertyValue("--ui_open_reader_files").trim());
+            const english = document.documentElement.dataset.lang === "en";
+            const title = english ? "Library management" : "书库管理";
+            manage.textContent = document.getElementById("library-management-title").textContent = title;
+            document.getElementById("close-library-management").textContent = english ? "Close" : "关闭";
+        };
+        new MutationObserver(refresh).observe(document.documentElement, { attributes: true, attributeFilter: ["data-lang"] });
+        refresh();
 
         // Drag and drop events
         window.addEventListener("dragenter", (event) => {

@@ -121,16 +121,19 @@ await withBrowserTest(async ({ browser, baseURL, productionURL }) => {
         assert.equal(JSON.parse(await p.evaluate(k => localStorage.getItem(k), before)).fragment, 'landing');
         const secondImage = await p.getByAltText('Second illustration').getAttribute('src');
         assert.match(secondImage, /^blob:/);
-        const nav = p.locator('.epub-chapter-nav');
-        await nav.getByRole('button', { name: 'missing.xhtml' }).click();
+        async function jumpByLabel(name) {
+            if (!await p.locator('#reader-bookmarks').evaluate(el => el.open)) await p.locator('#reader-navigation').click();
+            await p.locator('.epub-chapter-nav').getByRole('button', { name, exact: true }).click();
+        }
+        await jumpByLabel('Section 3');
         await p.getByText(/Missing EPUB chapter: OPS\/missing.xhtml/).first().waitFor();
         assert.equal(await landing.isVisible(), true);
-        await nav.getByRole('button', { name: 'NAV First', exact: true }).click();
+        await jumpByLabel('NAV First');
         await p.locator('#content').getByText(first).waitFor();
-        await nav.getByRole('button', { name: 'Nested NAV Two' }).click();
+        await jumpByLabel('Nested NAV Two');
         await landing.waitFor();
 
-        await nav.getByRole('button', { name: 'NAV First', exact: true }).click();
+        await jumpByLabel('NAV First');
         await p.locator('#content').getByText(first).waitFor();
         await p.locator('#page-next a').click();
         await p.locator('#content').getByText('Second Heading').waitFor();
@@ -163,7 +166,7 @@ await withBrowserTest(async ({ browser, baseURL, productionURL }) => {
         assert.deepEqual(original.metadata.subjects, ['Sample category']);
         assert.equal(original.cached, false);
 
-        await nav.getByRole('button', { name: 'NAV First', exact: true }).click();
+        await jumpByLabel('NAV First');
         await p.locator('#content').getByText(first).waitFor();
         await p.evaluate(() => { window.epubHold = true; });
         const previousTerminations = await p.evaluate(() => window.epubTerminated);
@@ -229,6 +232,7 @@ await withBrowserTest(async ({ browser, baseURL, productionURL }) => {
         assert.equal(resumed.old, String(legacy.index));
         assert.equal(resumed.position.path, 'OPS/two.xhtml');
         assert.equal(resumed.position.fragment, 'landing');
+        await q.locator('#reader-navigation').click();
         await q.locator('.epub-chapter-nav').getByRole('button', { name: 'NCX First', exact: true }).click();
         await q.locator('#content').getByText(first).waitFor();
         resumed = await fields();

@@ -3,14 +3,12 @@
 html {
     margin: 0 auto;
     /* max-width: var(--ui_maxWidth); */
-    min-width: 500px;
     min-height: 450px;
     /* (v2 refactor) Consolidated from reader-splitview.css — the splitview
        layout requires html and body to never scroll. */
     overflow: hidden;
 }
 body {
-    min-width: 500px;
     min-height: 450px;
     font-size: 100% !important;
     background-color: var(--bgColor) !important;
@@ -177,25 +175,47 @@ To Offset the anchor link to clear fixed header
     width: var(--ui_dropZoneImgSize_max);
     height: var(--ui_dropZoneImgSize_max);
 }
-#dropzone-text {
-    visibility: visible;
-    z-index: 1000;
+#open-reader-files {
     position: absolute;
+    z-index: 1000;
     left: var(--ui_dropZoneTextLeft);
-    -webkit-transform: translate(-50%, -50%);
+    top: calc(var(--ui_dropZoneTextTop) + var(--ui_dropZoneImgSize) / 4.5);
     transform: translate(-50%, -50%);
-    margin: auto;
+    box-sizing: border-box;
+    inline-size: max-content;
+    max-inline-size: calc(100% - 2rem);
+    min-block-size: 44px;
+    padding: 0 .5rem;
+    border: 0;
+    border-radius: .4rem;
     color: var(--fontInfoColor);
-    transition: all 0.2s ease-in-out;
+    background: transparent;
+    font: 700 1em var(--fontFamily_ui);
+    cursor: pointer;
+}
+#open-reader-files:has(.dropzone-text-custom) {
+    top: calc(var(--ui_dropZoneImgText_scaleFactor) * var(--ui_dropZoneTextTop) + var(--ui_dropZoneImgSize_max) / 2.25);
+}
+#open-reader-files:focus-visible,
+#open-library-management:focus-visible {
+    outline: 2px solid var(--mainColor_active);
+    outline-offset: 2px;
+}
+#open-reader-files:hover #dropzone-text { text-decoration: underline; text-underline-offset: .2em; }
+#dropzone-text {
+    display: block;
+    visibility: visible;
+    color: inherit;
+    transition: color .2s ease-in-out;
     pointer-events: none;
 }
-.dropzone-text-default {
-    top: calc(var(--ui_dropZoneTextTop) + var(--ui_dropZoneImgSize) / 4.5);
-    font-size: var(--ui_dropZoneTextSize);
-}
-.dropzone-text-custom {
-    top: calc(var(--ui_dropZoneImgText_scaleFactor) * var(--ui_dropZoneTextTop) + var(--ui_dropZoneImgSize_max) / 2.25);
-    font-size: var(--ui_dropZoneTextSize_max);
+.dropzone-text-default { font-size: var(--ui_dropZoneTextSize); }
+.dropzone-text-custom { font-size: var(--ui_dropZoneTextSize_max); }
+
+@media (max-width: 500px) {
+    html, body { min-height: 0; }
+    #open-reader-files .dropzone-text-default { font-size: clamp(1rem, 5vw, 1.8rem); }
+    #open-reader-files .dropzone-text-custom { font-size: clamp(1rem, var(--ui_dropZoneTextSize_max), 5vw); }
 }
 
 /* Loading screen */

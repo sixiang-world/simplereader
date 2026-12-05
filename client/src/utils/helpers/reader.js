@@ -308,6 +308,8 @@ export function showShortenedTitle(titleID, delay = 2000) {
  * @returns {Promise<void>}
  */
 export async function setChapterTitleActive(titleID) {
+    // Chapter-mode EPUB navigation is rendered only while its toolbar panel is open.
+    if (CONFIG.VARS.EPUB_SESSION) return;
     const documentChunks = CONFIG.VARS.FILE_CONTENT_CHUNKS;
     if (!(titleID in CONFIG.VARS.ALL_TITLES_IND)) return;
     // Set the selected title in the TOC as active

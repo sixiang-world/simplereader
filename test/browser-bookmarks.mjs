@@ -117,12 +117,14 @@ async function atPassage(page, target) {
 }
 async function restore(page, bytes, pattern) {
     const controls = page.locator('#library-backup-controls');
+    await page.locator('#open-library-management').click();
     const chooser = page.waitForEvent('filechooser');
     await controls.locator('button').nth(1).click();
     await (await chooser).setFiles({ name: 'bookmarks.zip', mimeType: 'application/zip', buffer: bytes });
     const dialog = page.locator('.library-backup-dialog');
     await dialog.getByRole('status').getByText(pattern).waitFor();
     await dialog.locator('button').first().click();
+    await page.locator('#close-library-management').click();
 }
 
 await withBrowserTest(async ({ browser, productionURL, baseURL }) => {
@@ -217,10 +219,10 @@ await withBrowserTest(async ({ browser, productionURL, baseURL }) => {
             [['OPS/a.xhtml', 0], ['OPS/b.xhtml', 0], ['OPS/a.xhtml', 1]]);
         const repeats = panel(page).getByRole('button', { name: 'Repeated EPUB passage', exact: true });
         await repeats.first().click();
-        await page.waitForFunction(() => document.querySelector('.epub-chapter-nav [data-epub-chapter="0"]')?.getAttribute('aria-current') === 'location');
+        await page.waitForFunction(() => document.querySelector('#content')?.getAttribute('data-epub-chapter') === '0');
         await openPanel(page);
         await repeats.last().click();
-        await page.waitForFunction(() => document.querySelector('.epub-chapter-nav [data-epub-chapter="2"]')?.getAttribute('aria-current') === 'location');
+        await page.waitForFunction(() => document.querySelector('#content')?.getAttribute('data-epub-chapter') === '2');
         const savedEpub = await readField(page, epubBook.id, 'position');
         assert.equal(JSON.parse(savedEpub).occurrence, 1);
         const wrong = { ...bookmarks[0], id: 'absent-occurrence', title: 'Missing EPUB occurrence', position: { ...bookmarks[0].position, occurrence: 99 } };
@@ -255,7 +257,7 @@ await withBrowserTest(async ({ browser, productionURL, baseURL }) => {
         assert.ok((await page.evaluate(() => window.readerArchivesStopped)) > previousStops);
         assert.equal(await readField(page, epubBook.id, 'position'), savedEpub);
         await openBook(page, epubBook.id);
-        await page.waitForFunction(() => document.querySelector('.epub-chapter-nav [data-epub-chapter="2"]')?.getAttribute('aria-current') === 'location');
+        await page.waitForFunction(() => document.querySelector('#content')?.getAttribute('data-epub-chapter') === '2');
         await closeReader(page);
         await openBook(page, first.id);
         await openPanel(page);
@@ -263,6 +265,7 @@ await withBrowserTest(async ({ browser, productionURL, baseURL }) => {
         await closeReader(page);
 
         const started = page.waitForEvent('download');
+        await page.locator('#open-library-management').click();
         await page.locator('#library-backup-controls button').first().click();
         await page.locator('.library-backup-dialog a[download]').click();
         bytes = await readFile(await (await started).path());
@@ -286,7 +289,7 @@ await withBrowserTest(async ({ browser, productionURL, baseURL }) => {
             const duplicate = panel(targetPage).getByRole('button', { name: 'Repeated EPUB passage', exact: true });
             await (last ? duplicate.last() : duplicate.first()).click();
             await targetPage.waitForFunction(index => !document.getElementById('reader-bookmarks').open &&
-                document.querySelector(`.epub-chapter-nav [data-epub-chapter="${index}"]`)?.getAttribute('aria-current') === 'location', index);
+                document.querySelector('#content')?.getAttribute('data-epub-chapter') === String(index), index);
         }
         await restoredJump(false, 0);
         await restoredJump(true, 2);

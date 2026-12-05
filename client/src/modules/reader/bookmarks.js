@@ -4,6 +4,7 @@ import { parseSourcePosition, resolveSourcePosition } from "../../../../shared/c
 import { parseEpubPosition, resolveEpubPosition } from "../epub/epub-position.js";
 import { readBookProgress, writeBookProgress } from "../../core/book-progress.js";
 import { setHistory } from "../../utils/helpers/reader.js";
+import { search } from "./search.js";
 
 const statusRole = "status";
 const bookmarkField = "bookmarks";
@@ -51,6 +52,43 @@ function clearBookmarkControls() {
     details.ontoggle = details.onkeydown = details.onwheel = null;
 }
 
+function clearReaderTools() {
+    clearBookmarkControls();
+    const trigger = document.getElementById("reader-search-button");
+    if (trigger) trigger.hidden = true;
+    document.documentElement.removeAttribute("data-reader-epub-menu");
+    CONFIG.DOM_ELEMENT.CONTENT_CONTAINER.removeAttribute("data-epub-chapter");
+}
+
+function toolbarIcon(label, paths) {
+    const title = document.createElement("span");
+    title.className = "reader-sr-label";
+    title.textContent = label;
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("class", "icon-nofill");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("stroke-width", "1.8");
+    svg.setAttribute("stroke-linecap", "round");
+    svg.setAttribute("stroke-linejoin", "round");
+    const path = document.createElementNS(svg.namespaceURI, "path");
+    path.setAttribute("d", paths);
+    svg.append(path);
+    return [svg, title];
+}
+
+function chapterEntries(epub) {
+    const byPath = new Map();
+    for (const item of epub.entries) {
+        if (!byPath.has(item.path)) byPath.set(item.path, []);
+        byPath.get(item.path).push(item);
+    }
+    return epub.chapters.flatMap(({ path, occurrence }, index) => {
+        // Only the first spine occurrence has authored links. Give repeats their own entry.
+        const authored = occurrence > 0 ? undefined : byPath.get(path);
+        return authored?.length ? authored.map(item => ({ ...item, index })) : [{ index }];
+    });
+}
 function visibleAnchor() {
     // The panel is fixed in the viewport, so opening or focusing it doesn't
     // scroll the book away from the passage the reader was on.
@@ -79,15 +117,54 @@ function passageTitle(chunk) {
 export function refreshBookmarkControls(reader) {
     renderer = reader;
     const details = document.getElementById("reader-bookmarks");
-    if (!details || !supportsBookmarks()) { clearBookmarkControls(); return; }
+    const trigger = document.getElementById("reader-search-button");
+    const root = document.documentElement;
+    const isReady = CONFIG.VARS.IS_BOOK_OPENED && !CONFIG.VARS.INIT;
+    if (!details || !isReady) { clearReaderTools(); return; }
+    if (trigger) {
+        trigger.hidden = false;
+        trigger.onclick = () => {
+            details.open = false;
+            search.showDialog(trigger);
+        };
+        const name = getComputedStyle(root).getPropertyValue("--ui_reader_search_title").trim();
+        trigger.setAttribute("aria-label", name);
+        trigger.dataset.title = name;
+    }
     const bookId = CONFIG.VARS.BOOK_ID;
     const epub = CONFIG.VARS.EPUB_SESSION;
-    if (active?.bookId === bookId && active.epub === epub) return;
+    const allowBookmarks = Boolean(supportsBookmarks());
+    root.toggleAttribute("data-reader-epub-menu", Boolean(epub));
+    if (epub) CONFIG.DOM_ELEMENT.CONTENT_CONTAINER.dataset.epubChapter = epub.index;
+    else CONFIG.DOM_ELEMENT.CONTENT_CONTAINER.removeAttribute("data-epub-chapter");
+    if (active?.bookId === bookId && active.epub === epub && active.allowBookmarks === allowBookmarks) {
+        if (details.open) active.refreshContents();
+        return;
+    }
     clearBookmarkControls();
+    if (!allowBookmarks && !epub) return;
 
-    const styles = () => getComputedStyle(document.documentElement);
+    const styles = () => getComputedStyle(root);
     const label = key => styles().getPropertyValue(`--ui_reader_bookmark_${key}`).trim();
     const summary = document.createElement("summary");
+    summary.id = "reader-navigation";
+    summary.className = "btn-icon reader-toolbar-button hasTitle";
+    const [icon, summaryText] = toolbarIcon("", "M5 6h14M5 11h9M5 16h7m3-4h4v7l-2-1.3-2 1.3z");
+    summary.append(icon, summaryText);
+
+    const contents = document.createElement("div");
+    contents.id = "reader-navigation-panel";
+    contents.className = "reader-navigation-panel";
+    summary.setAttribute("aria-controls", contents.id);
+    const nav = document.createElement("nav");
+    nav.className = "epub-chapter-nav";
+    const navHeading = document.createElement("h2");
+    const chapters = document.createElement("div");
+    nav.append(navHeading, chapters);
+    if (epub) contents.append(nav);
+
+    const bookmarkSection = document.createElement("section");
+    const bookmarkHeading = document.createElement("h2");
     const add = document.createElement("button");
     add.type = "button";
     const status = document.createElement("p");
@@ -95,22 +172,39 @@ export function refreshBookmarkControls(reader) {
     const list = document.createElement("ul");
     const empty = document.createElement("p");
     empty.className = "bookmark-empty";
-    details.append(summary, add, status, empty, list);
+    if (allowBookmarks) {
+        bookmarkSection.append(bookmarkHeading, add, status, empty, list);
+        contents.append(bookmarkSection);
+    }
+    details.append(summary, contents);
     const links = [];
     let jumpRequest;
     let statusKey = "";
-    const observer = new MutationObserver(refreshLabels);
+    const lifetime = new AbortController();
+    const observer = new MutationObserver(() => {
+        refreshLabels();
+        if (details.open) renderChapters();
+    });
     const panel = {
-        bookId, epub,
-        stop() { jumpRequest?.abort(); observer.disconnect(); },
+        bookId, epub, allowBookmarks,
+        refreshContents() { renderChapters(); },
+        stop() { jumpRequest?.abort(); observer.disconnect(); lifetime.abort(); },
     };
     active = panel;
-    const isCurrent = () => active === panel && !CONFIG.CONST_CONFIG.ANONYMOUS_MODE &&
-        CONFIG.VARS.BOOK_ID === bookId && CONFIG.VARS.EPUB_SESSION === epub;
+    const isCurrent = () => active === panel && CONFIG.VARS.BOOK_ID === bookId && CONFIG.VARS.EPUB_SESSION === epub;
+    const canSave = () => isCurrent() && allowBookmarks && !CONFIG.CONST_CONFIG.ANONYMOUS_MODE;
 
     function refreshLabels() {
         if (!isCurrent()) return;
-        summary.textContent = label("list");
+        const english = root.dataset.lang === "en";
+        summaryText.textContent = epub ? (english ? "Reading navigation" : "阅读导航") : label("list");
+        summary.dataset.title = summaryText.textContent;
+        navHeading.textContent = english ? "Contents" : "目录";
+        nav.setAttribute("aria-label", navHeading.textContent);
+        bookmarkHeading.textContent = label("list");
+        const searchName = styles().getPropertyValue("--ui_reader_search_title").trim();
+        trigger?.setAttribute("aria-label", searchName);
+        if (trigger) trigger.dataset.title = searchName;
         add.textContent = label("add");
         status.textContent = statusKey ? label(statusKey) : "";
         empty.textContent = label("empty");
@@ -120,9 +214,52 @@ export function refreshBookmarkControls(reader) {
             remove.setAttribute("aria-label", `${label("remove")} ${jump.textContent}`);
         }
     }
+    function renderChapters() {
+        if (!epub || !isCurrent()) return;
+        const english = root.dataset.lang === "en";
+        const sectionName = index => english ? `Section ${index + 1}` : `第 ${index + 1} 节`;
+        let marked = false;
+        const entries = chapterEntries(epub).map(entry => {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.dataset.epubChapter = entry.index;
+            const text = entry.label?.trim();
+            button.textContent = text && !/^[^\s]+\.x?html?$/i.test(text) ? text : sectionName(entry.index);
+            button.style.setProperty("--toc-depth", Math.min(4, Math.max(0, entry.level || 0)));
+            if (!marked && entry.index === epub.index) {
+                button.setAttribute("aria-current", "location");
+                marked = true;
+            }
+            button.onclick = async () => {
+                if (await epub.show(entry.index, entry.fragment) && isCurrent()) {
+                    details.open = false;
+                    summary.focus({ preventScroll: true });
+                }
+            };
+            return button;
+        });
+        const shownLabels = new Set(entries.map(button => button.textContent));
+        const localHeadings = CONFIG.VARS.ALL_TITLES.filter(([text, line]) => line > 0 && !shownLabels.has(text));
+        if (localHeadings.length) {
+            const heading = document.createElement("h3");
+            heading.textContent = english ? "In this section" : "本节小标题";
+            entries.push(heading, ...localHeadings.map(([text, line]) => {
+                const button = document.createElement("button");
+                button.type = "button";
+                button.textContent = text;
+                button.onclick = async () => {
+                    await reader.gotoChapterTitleLine(line);
+                    if (isCurrent()) { details.open = false; summary.focus({ preventScroll: true }); }
+                };
+                return button;
+            }));
+        }
+        chapters.replaceChildren(...entries);
+    }
+
     function announce(key) { statusKey = key; refreshLabels(); }
     function save(entries) {
-        if (!isCurrent()) return false;
+        if (!canSave()) return false;
         try {
             const encoded = JSON.stringify(entries);
             // This is the same field budget already enforced by ZIP backup.
@@ -136,7 +273,7 @@ export function refreshBookmarkControls(reader) {
     }
 
     add.onclick = () => {
-        if (!isCurrent()) return;
+        if (!canSave()) return;
         const anchor = visibleAnchor();
         if (!anchor) { announce("no_position"); return; }
         const all = bookmarksFor(bookId);
@@ -150,7 +287,7 @@ export function refreshBookmarkControls(reader) {
         }
     };
     function renderList() {
-        if (!isCurrent()) return;
+        if (!canSave()) return;
         links.length = 0;
         list.replaceChildren();
         const records = bookmarksFor(bookId);
@@ -162,7 +299,7 @@ export function refreshBookmarkControls(reader) {
             jump.type = remove.type = "button";
             links.push([jump, remove, bookmark.title, index + 1]);
             jump.onclick = async () => {
-                if (!isCurrent()) return;
+                if (!canSave()) return;
                 jumpRequest?.abort();
                 const request = new AbortController();
                 jumpRequest = request;
@@ -195,7 +332,7 @@ export function refreshBookmarkControls(reader) {
                 }
             };
             remove.onclick = () => {
-                if (!isCurrent()) return;
+                if (!canSave()) return;
                 if (save(bookmarksFor(bookId).filter(item => item.id !== bookmark.id))) {
                     renderList();
                     announce("removed");
@@ -207,12 +344,28 @@ export function refreshBookmarkControls(reader) {
         }
         refreshLabels();
     }
-    details.ontoggle = () => { if (details.open) renderList(); };
+    details.ontoggle = () => {
+        if (details.open) {
+            renderChapters();
+            renderList();
+        } else {
+            jumpRequest?.abort();
+            jumpRequest = null;
+            statusKey = "";
+            chapters.replaceChildren();
+            list.replaceChildren();
+            links.length = 0;
+        }
+    };
     details.onwheel = event => event.stopPropagation();
+    document.addEventListener("click", event => {
+        if (details.open && !details.contains(event.target)) details.open = false;
+    }, { signal: lifetime.signal });
     details.onkeydown = event => {
-        if (event.key !== "Escape" || !details.open) return;
-        event.preventDefault();
+        if (!details.open) return;
         event.stopPropagation();
+        if (event.key !== "Escape") return;
+        event.preventDefault();
         jumpRequest?.abort();
         jumpRequest = null;
         announce("");
@@ -220,12 +373,12 @@ export function refreshBookmarkControls(reader) {
         summary.focus({ preventScroll: true });
     };
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-lang"] });
-    renderList();
+    refreshLabels();
     details.hidden = false;
 }
 
 // Settings may disable storage on an already-open book; don't leave its titles
 // in a hidden panel or let a pending jump write state under anonymous mode.
-cbReg.register("reader:willLoad", clearBookmarkControls);
-cbReg.register("closeBook", clearBookmarkControls);
+cbReg.register("reader:willLoad", clearReaderTools);
+cbReg.register("closeBook", clearReaderTools);
 cbReg.register("applyReaderMode", () => { if (renderer) refreshBookmarkControls(renderer); });

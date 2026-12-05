@@ -94,7 +94,7 @@ try {
         if (await log.isVisible()) { await page.keyboard.press('Escape'); await log.waitFor({ state: 'hidden' }); }
     }
     async function ready(page, scope, build) {
-        await page.locator('#reader-offline-status[data-offline-state="ready"]').waitFor({ timeout: 25000 });
+        await page.locator('#reader-offline-status[data-offline-state="ready"]').waitFor({ state: 'attached', timeout: 25000 });
         assert.equal(await htmlBuild(page), build);
         assert.equal(await page.evaluate(() => navigator.serviceWorker.controller.scriptURL), scope + 'reader-sw.js');
         assert.equal(await page.evaluate(async scope => (await navigator.serviceWorker.getRegistration(scope)).scope, scope), scope);
@@ -220,6 +220,7 @@ try {
     await landing(page, reader);
     await ready(page, reader, a.build);
     await openBook(page, 'offline-book.epub', 'Offline section two');
+    await page.locator('#reader-navigation').click();
     await page.locator('.epub-chapter-nav [data-epub-chapter="0"]').click();
     await page.locator('#content').getByText('Offline section one').waitFor();
     await searchEpub(page);
@@ -239,7 +240,7 @@ try {
         return reg.update().then(() => true, () => false);
     });
     await update(page);
-    await page.locator('#reader-offline-status[data-offline-state="kept"]').waitFor({ timeout: 25000 });
+    await page.locator('#reader-offline-status[data-offline-state="kept"]').waitFor({ state: 'attached', timeout: 25000 });
     assert.ok(failedReads >= 1);
     assert.equal(await htmlBuild(peer), a.build);
     const cacheNames = () => home.evaluate(() => caches.keys());
@@ -263,7 +264,7 @@ try {
 
     phase = 'b';
     await update(page);
-    await page.locator('#reader-offline-status[data-offline-state="update"]').waitFor({ timeout: 25000 });
+    await page.locator('#reader-offline-status[data-offline-state="update"]').waitFor({ state: 'attached', timeout: 25000 });
     await landing(peer, reader);
     assert.equal(await htmlBuild(page), a.build);
     assert.equal(await htmlBuild(peer), a.build);
@@ -289,7 +290,7 @@ try {
     }, foreign);
     phase = 'retire';
     await update(page);
-    await page.locator('#reader-offline-status[data-offline-state="update"]').waitFor({ timeout: 25000 });
+    await page.locator('#reader-offline-status[data-offline-state="update"]').waitFor({ state: 'attached', timeout: 25000 });
     assert.ok((await cacheNames()).includes(prefix(reader) + b.build));
     await page.close();
     const retiredTest = await until('only reader-scope registration and owned cache should disappear', async () => {
@@ -326,7 +327,7 @@ try {
         await (await caches.open(cacheName)).delete(asset);
         window.dispatchEvent(new Event('online'));
     }, { cacheName: prefix(reader) + b.build, asset: reader + 'help.json' });
-    await page.locator('#reader-offline-status[data-offline-state="failed"]').waitFor();
+    await page.locator('#reader-offline-status[data-offline-state="failed"]').waitFor({ state: 'attached' });
     assert.deepEqual(await snapshot(page), original);
     console.log('An incomplete required cache is not advertised as ready');
 } finally {

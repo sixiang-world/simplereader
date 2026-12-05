@@ -7,7 +7,7 @@ await withBrowserTest(async ({ browser, baseURL, productionURL }) => {
     try {
         await Promise.all([from, to].map(async page => {
             await page.goto(baseURL);
-            await page.waitForSelector('#library-backup-controls button');
+            await page.waitForSelector('#library-backup-controls button', { state: 'attached' });
         }));
         const bytes = await from.evaluate(async () => {
             const { bookshelf } = await import('/client/src/modules/bookshelf/bookshelf.js');
@@ -93,17 +93,19 @@ await withBrowserTest(async ({ browser, baseURL, productionURL }) => {
         try {
             await ui.goto(productionURL + '/reader/');
             const changelog = ui.locator('.changelog-popup');
-            await ui.waitForSelector('#library-backup-controls button');
+            await ui.waitForSelector('#library-backup-controls button', { state: 'attached' });
             if (await changelog.isVisible()) { await ui.keyboard.press('Escape'); await changelog.waitFor({ state: 'hidden' }); }
             const controls = ui.locator('#library-backup-controls');
             const dialog = ui.locator('.library-backup-dialog');
             async function restoreArchive(snapshot, summary) {
+                await ui.locator('#open-library-management').click();
                 const chooser = ui.waitForEvent('filechooser');
                 await controls.locator('button').nth(1).click();
                 await (await chooser).setFiles({ name: 'books.zip', mimeType: 'application/zip', buffer: Buffer.from(snapshot) });
                 await dialog.getByRole('status').getByText(summary).waitFor();
                 await dialog.locator('button').first().click();
                 await dialog.waitFor({ state: 'detached' });
+                await ui.locator('#close-library-management').click();
             }
             await restoreArchive(bytes[0], /(?:Added|新增) 2.*(?:Skipped|跳过) 0/i);
             await restoreArchive(bytes[1], /(?:Skipped|跳过) 2.*(?:unchanged|保持不变)/i);
@@ -136,6 +138,7 @@ await withBrowserTest(async ({ browser, baseURL, productionURL }) => {
             await book.waitFor();
             assert.deepEqual(await readState(), saved, 'clear shelf then restore should recover saved position and bookmarks');
             await ui.locator('.book[data-book-id]').nth(1).waitFor();
+            await ui.locator('#open-library-management').click();
             await controls.locator('button').first().click();
             const download = ui.waitForEvent('download');
             await dialog.locator('a[download]').click();
@@ -143,6 +146,7 @@ await withBrowserTest(async ({ browser, baseURL, productionURL }) => {
             assert.equal(await received.failure(), null);
             assert.match(received.suggestedFilename(), /library-1\.zip$/);
             await dialog.locator('button').first().click();
+            await ui.locator('#close-library-management').click();
             await ui.locator('.book[data-book-id] .cover-container').first().click();
             await ui.locator('#content').getByText(/original one/i).first().waitFor();
         } finally { await ui.close(); }

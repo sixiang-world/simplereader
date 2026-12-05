@@ -1,0 +1,105 @@
+import assert from 'node:assert/strict';
+import JSZip from 'jszip';
+import { withBrowserTest } from './helpers/browser.mjs';
+
+async function createBook() {
+    const zip = new JSZip();
+    zip.file('META-INF/container.xml', '<container><rootfiles><rootfile full-path="OPS/book.opf"/></rootfiles></container>');
+    zip.file('OPS/book.opf', `<package xmlns:dc="http://purl.org/dc/elements/1.1/"><metadata><dc:title>Quiet fixture</dc:title></metadata><manifest>
+        <item id="nav" href="nav.xhtml" properties="nav" media-type="application/xhtml+xml"/>
+        <item id="one" href="one.xhtml" media-type="application/xhtml+xml"/>
+        <item id="two" href="part0002.xhtml" media-type="application/xhtml+xml"/>
+        </manifest><spine><itemref idref="one"/><itemref idref="two"/></spine></package>`);
+    zip.file('OPS/nav.xhtml', '<html xmlns:epub="http://www.idpf.org/2007/ops"><body><nav epub:type="toc"><ol><li><a href="one.xhtml">First chapter</a></li></ol></nav></body></html>');
+    zip.file('OPS/one.xhtml', '<html><body><h2>First chapter</h2><p>A familiar paper reading panel.</p></body></html>');
+    zip.file('OPS/part0002.xhtml', '<html><body><p>Second chapter smartphone needle.</p></body></html>');
+    return zip.generateAsync({ type: 'nodebuffer' });
+}
+
+await withBrowserTest(async ({ browser, productionURL }) => {
+    const page = await browser.newPage({
+        viewport: { width: 390, height: 620 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, colorScheme: 'light',
+    });
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    // Simulate an offline install failure in this isolated profile, not in deployment.
+    await page.addInitScript(() => {
+        navigator.serviceWorker.register = async () => { throw new Error('isolated offline setup failure'); };
+    });
+    async function fits(element, targetHeight = 0) {
+        const rect = await element.boundingBox();
+        assert.ok(rect && rect.x >= -1 && rect.x + rect.width <= 391 && rect.y >= -1 && rect.y + rect.height <= 621, JSON.stringify(rect));
+        assert.ok(rect.height >= targetHeight, JSON.stringify(rect));
+    }
+    async function noHorizontalOverflow() {
+        assert.deepEqual(await page.evaluate(() => [
+            document.documentElement.clientWidth, document.documentElement.scrollWidth, document.body.scrollWidth
+        ]), [390, 390, 390]);
+    }
+    const management = page.locator('#library-management');
+    const chooserButton = page.locator('#open-reader-files');
+    const navButton = page.locator('#reader-navigation');
+    const chapters = page.locator('.epub-chapter-nav');
+    const bookmarks = page.locator('#reader-bookmarks');
+    try {
+        await page.goto(productionURL + '/reader/?ui_language=en');
+        await page.waitForFunction(() => document.querySelector('#dropzone-text')?.classList.contains('dropzone-text-text'));
+        const changelog = page.locator('.changelog-popup');
+        if (await changelog.isVisible()) await page.keyboard.press('Escape');
+        await page.locator('#reader-offline-status[data-offline-state=failed]').waitFor({ state: 'attached' });
+        await noHorizontalOverflow();
+        await fits(chooserButton, 44);
+        assert.equal(await management.isVisible(), false);
+        assert.equal(await page.locator('#reader-offline-status').isVisible(), false);
+        const manage = page.getByRole('button', { name: 'Library management' });
+        await fits(manage, 44);
+        await manage.tap();
+        await management.getByRole('status').getByText(/offline/i).waitFor();
+        assert.equal(await management.getByRole('button', { name: /Export library/i }).isVisible(), true);
+        assert.equal(await management.getByRole('button', { name: /Restore library/i }).isVisible(), true);
+        await management.getByRole('button', { name: 'Close' }).tap();
+        assert.equal(await page.evaluate(() => document.activeElement.id), 'open-library-management');
+
+        const [chooser] = await Promise.all([page.waitForEvent('filechooser'), chooserButton.tap()]);
+        await chooser.setFiles({ name: 'quiet.epub', mimeType: 'application/epub+zip', buffer: await createBook() });
+        const content = page.locator('#content');
+        await content.getByText('A familiar paper reading panel.').waitFor();
+        await navButton.waitFor();
+        await noHorizontalOverflow();
+        assert.equal(await page.locator('#toc-content button, #toc-content a').count(), 0);
+        assert.equal(await chapters.locator('button').count(), 0, 'contents should not be built before opening the panel');
+        assert.equal(await bookmarks.getByText('Bookmarks', { exact: true }).isVisible(), false);
+        await fits(navButton, 44);
+        await navButton.tap();
+        await fits(bookmarks.locator('.reader-navigation-panel'));
+        const section = chapters.getByRole('button', { name: 'Section 2' });
+        await fits(section, 44);
+        assert.equal(await chapters.getByText(/\.xhtml?/).count(), 0);
+        await section.tap();
+        await content.getByText('Second chapter smartphone needle.').waitFor();
+        await chapters.locator('button').first().waitFor({ state: 'detached' });
+
+        const searchButton = page.locator('#reader-search-button');
+        await fits(searchButton, 44);
+        await searchButton.tap();
+        const search = page.locator('#searchDlg');
+        await fits(search);
+        await search.locator('input[type=text]').fill('needle');
+        await search.locator('.search-down').tap();
+        await content.locator('mark').getByText('needle', { exact: true }).waitFor();
+        await search.locator('.close-btn').tap();
+        assert.equal(await page.evaluate(() => document.activeElement.id), 'reader-search-button');
+
+        await page.locator('#darkmode-toggle-btn label').tap();
+        await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
+        await navButton.tap();
+        await bookmarks.getByRole('button', { name: 'Bookmark this position' }).tap();
+        await bookmarks.getByRole('status').getByText('Bookmark added').waitFor();
+        const panelColor = await page.locator('.reader-navigation-panel').evaluate(el =>
+            [getComputedStyle(el).backgroundColor, getComputedStyle(document.body).backgroundColor]);
+        assert.equal(panelColor[0], panelColor[1]);
+        await noHorizontalOverflow();
+        assert.deepEqual(errors, []);
+        console.log('390px touch: choose file, compact EPUB contents and bookmarks, search, quiet offline status, dark paper and no overflow');
+    } finally { await page.close(); }
+});

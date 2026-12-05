@@ -28,6 +28,7 @@ let activeSearch = null;
 let searchChunks = null;
 let searchQuery = null;
 let languageObserver = null;
+let returnFocus = null;
 
 function refreshLabels() {
     if (!searchDlg) return;
@@ -65,9 +66,9 @@ export const search = {
     /**
      * Show the search dialog
      */
-    showDialog() {
-        // Prevent duplicate dialogs
-        if (searchDlg) return;
+    showDialog(from = null) {
+        if (searchDlg) { searchDlg.querySelector(".search-txt").focus(); return; }
+        returnFocus = from;
 
         searchDlg = document.createElement("div");
         searchDlg.id = "searchDlg";
@@ -145,6 +146,8 @@ export const search = {
         languageObserver?.disconnect();
         languageObserver = null;
         searchDlg = null;
+        if (returnFocus && !returnFocus.hidden) returnFocus.focus({ preventScroll: true });
+        returnFocus = null;
         searchStartLine = -1;
         searchQuery = null;
         searchChunks = null;
