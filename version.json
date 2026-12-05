@@ -1,6 +1,25 @@
 {
-    "version": "2.5.1",
+    "version": "2.6.0",
     "changelog": {
+        "2.6.0": {
+            "date": "2026-12-05",
+            "changes": {
+                "zh": [
+                    "「设置 → 综合设置」底部新增「备份与迁移」。书库 ZIP 保存原书、阅读进度和书签，恢复只补上缺失的书，不覆盖已有记录；字体、主题等设置通过旁边的 JSON 单独导入和导出。",
+                    "EPUB 默认整本打开。在「设置 → 阅读界面」开启「EPUB 按章打开」后，下次打开只加载当前章节；两种模式共用进度和书签，按章模式也支持跨章节文字搜索。",
+                    "TXT 和 EPUB 支持收藏并跳回原文位置。TXT 更换字号或重新分页后仍可按原文续读，旧版处理缓存会在打开书籍时更新，保留原书。",
+                    "保留首页选书，把目录和书签收进阅读导航；手机端可直接点开搜索，正文与浮动按钮留出间距，设置支持键盘操作。",
+                    "支持 Web 离线阅读：在支持的浏览器中等「书库管理」显示「离线阅读已就绪」，即可断网重开同一地址，继续阅读已存入书架的 TXT 和 EPUB。"
+                ],
+                "en": [
+                    "Backup and migration is at the bottom of Settings → General. A library ZIP contains original books, reading progress, and bookmarks. Restore adds missing books without overwriting existing records. Import and export preferences such as fonts and themes separately as JSON.",
+                    "EPUB opens as a whole book by default. Turn on Open EPUB chapter by chapter in Settings → Reader UI to load only the current chapter the next time you open a book. Both modes share progress and bookmarks; chapter mode also searches across chapters.",
+                    "Save and revisit source positions with TXT and EPUB bookmarks. TXT resumes at the original passage after a font-size change or repagination. Outdated caches are refreshed when opening books, without altering their originals.",
+                    "The home page keeps the book picker. The reading navigation now groups contents and bookmarks, mobile search is available by touch, floating controls leave room for text, and Settings can be operated by keyboard.",
+                    "Web offline reading is available in supported browsers. Wait for the offline-ready status under Library management, then reopen the same address without a connection to read TXT and EPUB books saved in your library."
+                ]
+            }
+        },
         "2.5.1": {
             "date": "2026-11-11",
             "changes": {
