@@ -43,7 +43,7 @@ Open **Bookmarks** at the bottom right and choose **Bookmark this position** to 
 
 ### Web library backup and restore
 
-Choose **Export library** on the shelf and download every ZIP volume. A volume holds up to 256 originals and 128 MiB of original bytes. An individual original larger than 128 MiB blocks export before the first download; save it separately. On the destination shelf choose **Restore library**, import each volume, and open a restored book. The unencrypted archive contains originals and any saved reading progress, source positions and bookmarks, not global settings or custom fonts.
+Open **Settings → General → Library management**, choose **Export library ZIP** and download every ZIP volume. A volume holds up to 256 originals and 128 MiB of original bytes. An individual original larger than 128 MiB blocks export before the first download; save it separately. On the destination browser, return to the same panel and choose **Restore library from ZIP**, import each volume, and open a restored book. The unencrypted archive contains originals and any saved reading progress, source positions and bookmarks, not global settings or custom fonts.
 
 Restore adds missing books only. Across separate v2 exports a book keeps its identity; distinct imports remain distinct even if their names and bytes match. An existing identical original keeps all local progress and bookmarks (including cleared state). Different content under the same identity is reported without overwriting anything. To open the progress saved in a newer archive without changing your current shelf, restore that volume in a fresh browser profile. V1 ZIPs still restore, but separately generated v1 exports have no common book identity and cannot safely be deduplicated.
 
