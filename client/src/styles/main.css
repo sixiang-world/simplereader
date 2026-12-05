@@ -214,6 +214,40 @@ To Offset the anchor link to clear fixed header
 
 @media (max-width: 500px) {
     html, body { min-height: 0; }
+    #dropzone-content-wrapper {
+        position: absolute;
+        top: 50%;
+        inset-inline: .75rem;
+        transform: translateY(-50%);
+        display: grid;
+        justify-items: center;
+        gap: .45rem;
+    }
+    #dropzone-content-wrapper:has(.dropzone-img-custom) {
+        /* The shelf reserves the rest of the viewport. Center in the free area. */
+        top: calc(var(--ui_dropZoneImgText_scaleFactor) * 50%);
+    }
+    #dropzone-img {
+        position: static;
+        transform: none;
+        margin: 0;
+    }
+    #dropzone-img.dropzone-img-default {
+        width: min(60vw, 36dvh, 16rem);
+        height: auto;
+        aspect-ratio: 1;
+    }
+    #dropzone-img.dropzone-img-custom {
+        width: min(var(--ui_dropZoneImgSize_max), max(1.75rem, calc(25dvh - 3.25rem)));
+        height: auto;
+        aspect-ratio: 1;
+    }
+    #open-reader-files,
+    #open-reader-files:has(.dropzone-text-custom) {
+        position: static;
+        max-inline-size: 100%;
+        transform: none;
+    }
     #open-reader-files .dropzone-text-default { font-size: clamp(1rem, 5vw, 1.8rem); }
     #open-reader-files .dropzone-text-custom { font-size: clamp(1rem, var(--ui_dropZoneTextSize_max), 5vw); }
 }

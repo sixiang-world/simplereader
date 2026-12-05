@@ -31,6 +31,13 @@ await withBrowserTest(async ({ browser, productionURL }) => {
         assert.ok(rect && rect.x >= -1 && rect.x + rect.width <= 391 && rect.y >= -1 && rect.y + rect.height <= 621, JSON.stringify(rect));
         assert.ok(rect.height >= targetHeight, JSON.stringify(rect));
     }
+    async function separatedOnShelf() {
+        const [logo, chooser] = await Promise.all([
+            page.locator('#dropzone-img').boundingBox(), page.locator('#open-reader-files').boundingBox(),
+        ]);
+        assert.ok(logo && chooser && chooser.y >= logo.y + logo.height + 2, "import label overlaps the logo");
+        await fits(chooserButton, 44);
+    }
     async function noHorizontalOverflow() {
         assert.deepEqual(await page.evaluate(() => [
             document.documentElement.clientWidth, document.documentElement.scrollWidth, document.body.scrollWidth
@@ -48,7 +55,7 @@ await withBrowserTest(async ({ browser, productionURL }) => {
         if (await changelog.isVisible()) await page.keyboard.press('Escape');
         await page.locator('#reader-offline-status[data-offline-state=failed]').waitFor({ state: 'attached' });
         await noHorizontalOverflow();
-        await fits(chooserButton, 44);
+        await separatedOnShelf();
         assert.equal(await management.isVisible(), false);
         assert.equal(await page.locator('#reader-offline-status').isVisible(), false);
         const manage = page.getByRole('button', { name: 'Library management' });
@@ -71,7 +78,11 @@ await withBrowserTest(async ({ browser, productionURL }) => {
         assert.equal(await bookmarks.getByText('Bookmarks', { exact: true }).isVisible(), false);
         await fits(navButton, 44);
         await navButton.tap();
-        await fits(bookmarks.locator('.reader-navigation-panel'));
+        const popover = bookmarks.locator('.reader-navigation-panel');
+        await fits(popover);
+        const [panelBox, toolBox] = await Promise.all([popover.boundingBox(), navButton.boundingBox()]);
+        assert.ok(panelBox.x + panelBox.width + 2 <= toolBox.x, "navigation overlaps toolbar");
+        assert.equal(await page.getByRole('tooltip', { name: 'Reading navigation' }).isVisible(), false);
         const section = chapters.getByRole('button', { name: 'Section 2' });
         await fits(section, 44);
         assert.equal(await chapters.getByText(/\.xhtml?/).count(), 0);
@@ -98,6 +109,11 @@ await withBrowserTest(async ({ browser, productionURL }) => {
         const panelColor = await page.locator('.reader-navigation-panel').evaluate(el =>
             [getComputedStyle(el).backgroundColor, getComputedStyle(document.body).backgroundColor]);
         assert.equal(panelColor[0], panelColor[1]);
+        await noHorizontalOverflow();
+        await navButton.tap();
+        await page.locator('#bookshelf-btn').tap();
+        await page.locator('.book[data-filename="quiet.epub"]').waitFor();
+        await separatedOnShelf();
         await noHorizontalOverflow();
         assert.deepEqual(errors, []);
         console.log('390px touch: choose file, compact EPUB contents and bookmarks, search, quiet offline status, dark paper and no overflow');

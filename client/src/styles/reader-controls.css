@@ -398,7 +398,11 @@
     .reader-toolbar-button { min-inline-size: 44px; min-block-size: 44px; }
     .reader-navigation-panel,
     #searchDlg { inset-block-end: max(.65rem, env(safe-area-inset-bottom)); }
-    .reader-navigation-panel { inset-inline-end: 3.35rem; inline-size: min(26rem, calc(100% - 4rem)); }
+    .reader-navigation-panel {
+        --reader-panel-edge: calc(var(--ui_btnGap) + var(--ui_scrollBarWidth) + var(--ui_btnOffset) + 44px + .4rem);
+        inset-inline-end: var(--reader-panel-edge);
+        inline-size: min(26rem, calc(100% - var(--reader-panel-edge) - .65rem));
+    }
     .reader-navigation-panel button,
     #searchDlg :is(button, .search-txt) { min-block-size: 44px; }
     #searchDlg { padding: .7rem; z-index: 1006; }

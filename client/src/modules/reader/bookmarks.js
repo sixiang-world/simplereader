@@ -60,6 +60,14 @@ function clearReaderTools() {
     CONFIG.DOM_ELEMENT.CONTENT_CONTAINER.removeAttribute("data-epub-chapter");
 }
 
+function setToolbarName(button, text, showHint = true) {
+    if (!button) return;
+    button.setAttribute("aria-label", text);
+    // Touch taps should invoke a tool, not leave its hover label over the page.
+    if (showHint && window.matchMedia("(hover: hover) and (pointer: fine)").matches) button.dataset.title = text;
+    else { button._tippy?.hide(); delete button.dataset.title; }
+}
+
 function toolbarIcon(label, paths) {
     const title = document.createElement("span");
     title.className = "reader-sr-label";
@@ -128,8 +136,7 @@ export function refreshBookmarkControls(reader) {
             search.showDialog(trigger);
         };
         const name = getComputedStyle(root).getPropertyValue("--ui_reader_search_title").trim();
-        trigger.setAttribute("aria-label", name);
-        trigger.dataset.title = name;
+        setToolbarName(trigger, name);
     }
     const bookId = CONFIG.VARS.BOOK_ID;
     const epub = CONFIG.VARS.EPUB_SESSION;
@@ -198,13 +205,12 @@ export function refreshBookmarkControls(reader) {
         if (!isCurrent()) return;
         const english = root.dataset.lang === "en";
         summaryText.textContent = epub ? (english ? "Reading navigation" : "阅读导航") : label("list");
-        summary.dataset.title = summaryText.textContent;
+        setToolbarName(summary, summaryText.textContent, !details.open);
         navHeading.textContent = english ? "Contents" : "目录";
         nav.setAttribute("aria-label", navHeading.textContent);
         bookmarkHeading.textContent = label("list");
         const searchName = styles().getPropertyValue("--ui_reader_search_title").trim();
-        trigger?.setAttribute("aria-label", searchName);
-        if (trigger) trigger.dataset.title = searchName;
+        setToolbarName(trigger, searchName);
         add.textContent = label("add");
         status.textContent = statusKey ? label(statusKey) : "";
         empty.textContent = label("empty");
@@ -345,6 +351,7 @@ export function refreshBookmarkControls(reader) {
         refreshLabels();
     }
     details.ontoggle = () => {
+        setToolbarName(summary, summaryText.textContent, !details.open);
         if (details.open) {
             renderChapters();
             renderList();
@@ -359,7 +366,7 @@ export function refreshBookmarkControls(reader) {
     };
     details.onwheel = event => event.stopPropagation();
     document.addEventListener("click", event => {
-        if (details.open && !details.contains(event.target)) details.open = false;
+        if (details.open && !event.composedPath().includes(details)) details.open = false;
     }, { signal: lifetime.signal });
     details.onkeydown = event => {
         if (!details.open) return;
