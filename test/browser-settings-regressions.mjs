@@ -40,7 +40,7 @@ await withBrowserTest(async ({ browser, baseURL }) => {
     assert.equal(JSON.parse(backup.toString()).format, "simplereader-settings");
     const progress = page.locator("#setting_show_line_numbers");
     const before = await progress.isChecked();
-    await page.locator("label[for='setting_show_line_numbers']").click();
+    await page.locator("label.switch:has(#setting_show_line_numbers)").click();
     assert.notEqual(await progress.isChecked(), before);
     const choose = page.waitForEvent("filechooser");
     await importConfig.click();
