@@ -954,6 +954,14 @@ export function getCurrentDisplayLanguage() {
  * // ...later, to re-enable
  * handleGlobalScrolling({ isScrolling: false });
  */
+// Scrolling a settings pane is also how the browser reveals the next keyboard
+// target. Clearing that focus hands Tab back to the book behind the modal.
+// Preserve the opener too: the delayed tooltip cleanup can outlive the dialog.
+function blurScrollTooltipTarget() {
+    const element = document.activeElement;
+    if (element instanceof HTMLElement && !element.closest("#settings-menu, #setting-btn")) element.blur();
+}
+
 let globalScrollTimeout;
 export function handleGlobalScrolling({ isScrolling = true, delay = 150, destroy = false } = {}) {
     // console.log("tippy handleGlobalScrolling", isScrolling, delay, destroy);
@@ -970,9 +978,7 @@ export function handleGlobalScrolling({ isScrolling = true, delay = 150, destroy
             }
         }
         // Blur focused element
-        if (document.activeElement && typeof document.activeElement.blur === "function") {
-            document.activeElement.blur();
-        }
+        blurScrollTooltipTarget();
         if (typeof delay === "number" && delay > 0) {
             globalScrollTimeout = setTimeout(() => {
                 handleGlobalScrolling({ isScrolling: false, delay });
@@ -992,9 +998,7 @@ export function handleGlobalScrolling({ isScrolling = true, delay = 150, destroy
         }
         // Flush any hover/focus state to prevent instant tooltip show
         document.body.dispatchEvent(new MouseEvent("mousemove", { bubbles: true }));
-        if (document.activeElement && typeof document.activeElement.blur === "function") {
-            document.activeElement.blur();
-        }
+        blurScrollTooltipTarget();
     }
 }
 

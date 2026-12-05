@@ -66,7 +66,16 @@ await withBrowserTest(async ({ browser, productionURL }) => {
         await management.getByRole('status').getByText(/offline/i).waitFor();
         assert.equal(await management.getByRole('button', { name: /Export library/i }).isVisible(), true);
         assert.equal(await management.getByRole('button', { name: /Restore library/i }).isVisible(), true);
-        await page.locator('#settings-close').tap();
+        const closeSettings = page.locator('#settings-close');
+        await closeSettings.focus();
+        for (const direction of ['Tab', 'Shift+Tab']) {
+            for (let step = 0; step < 30; step++) {
+                await page.keyboard.press(direction);
+                assert.ok(await page.evaluate(() => document.querySelector('#settings-menu').contains(document.activeElement)),
+                    'scrolling to the next keyboard target must not blur the modal');
+            }
+        }
+        await closeSettings.tap();
         assert.equal(await page.evaluate(() => document.activeElement.id), 'setting-btn');
 
         const [chooser] = await Promise.all([page.waitForEvent('filechooser'), chooserButton.tap()]);
