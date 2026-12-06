@@ -35,7 +35,7 @@ import { TextProcessor } from "../text/text-processor.js";
 import { FileHandler } from "../file/file-handler.js";
 import { PopupManager } from "../../components/popup-manager.js";
 import { isVariableDefined, getSizePrecise, removeFileExtension, convertUTCTimestampToLocalString, formatBytes, truncateText } from "../../utils/base.js";
-import { showLoadingScreen, hideLoadingScreen, resetUI, resetVars, delegateScroll } from "../../utils/helpers/ui.js";
+import { showLoadingScreen, hideLoadingScreen, resetUI, resetVars } from "../../utils/helpers/ui.js";
 import { setBookLastReadTimestamp, getBookLastReadTimestamp } from "../../utils/helpers/bookshelf.js";
 import { getProgressText, getIsBookFinished } from "../../utils/helpers/reader.js";
 import { beginBookProgressSession, markBookProgressDeleted, seedRestoredBookProgress, withBookProgressMutation } from "../../core/book-progress.js";
@@ -44,10 +44,41 @@ import { BookshelfDB } from "./bookshelf-db.js";
 export { BookshelfDB };
 
 function closeBookInfoMenus() {
-    $(".bookshelf .bookinfo-menu-btn[aria-expanded=true]").attr("aria-expanded", "false");
-    $(".bookshelf .bookinfo-menu").remove();
+    const button = document.querySelector(".bookshelf .bookinfo-menu-btn[aria-expanded=true]");
+    button?.setAttribute("aria-expanded", "false");
+    button?.removeAttribute("aria-controls");
+    document.querySelector(".bookshelf .bookinfo-menu")?.remove();
+    return button;
 }
 
+function dismissBookInfoWithEscape(event) {
+    if (event.key !== "Escape" || event.defaultPrevented) return;
+    // Toasts also handle Escape during capture. Restore focus within the
+    // disclosure without consuming Escape in settings or the reading surface.
+    if (!event.target?.closest?.(".bookinfo-menu, .bookinfo-menu-btn[aria-expanded=true]")) return;
+    const button = closeBookInfoMenus();
+    if (button) {
+        event.preventDefault();
+        button.focus({ preventScroll: true });
+    }
+}
+
+function positionBookInfoMenu(menu, button) {
+    const margin = 8;
+    const gap = 8;
+    const viewport = document.documentElement;
+    const anchor = button.getBoundingClientRect();
+    const box = menu.getBoundingClientRect();
+    const maxLeft = Math.max(margin, viewport.clientWidth - box.width - margin);
+    const maxTop = Math.max(margin, viewport.clientHeight - box.height - margin);
+    const clamp = (value, max) => Math.min(max, Math.max(margin, value));
+    const above = anchor.top - box.height - gap;
+    const below = anchor.bottom + gap;
+    // Prefer the same side as before, but flip or clamp the panel to the viewport.
+    const top = above >= margin || below > maxTop ? above : below;
+    menu.style.left = `${clamp(anchor.left + (anchor.width - box.width) / 2, maxLeft)}px`;
+    menu.style.top = `${clamp(top, maxTop)}px`;
+}
 
 /**
  * Main bookshelf object containing all functionality
@@ -569,6 +600,7 @@ export const bookshelf = {
             closeBookInfoMenus();
             if (show) {
                 targetElement.setAttribute("aria-expanded", "true");
+                targetElement.setAttribute("aria-controls", `bookinfo-menu-${idx}`);
                 const tempBookAuthor =
                     book.data("bookNameAndAuthor") ??
                     TextProcessor.getBookNameAndAuthor(removeFileExtension(bookInfo.displayName ?? bookInfo.name));
@@ -604,8 +636,10 @@ export const bookshelf = {
 
                 // Create popup menu
                 const bookInfoMenu = `
-                <div class="bookinfo-menu" id="bookinfo-menu-${idx}" role="region" aria-labelledby="bookinfo-menu-btn-${idx}">
-                    <div class="bookinfo-menu-clip"></div>
+                <div class="bookinfo-menu" id="bookinfo-menu-${idx}" role="region" tabindex="0" aria-labelledby="bookinfo-menu-btn-${idx}">
+                    <div class="bookinfo-menu-actions">
+                        <button type="button" class="bookinfo-menu-close">×</button>
+                    </div>
                     <div class="bookinfo-menu_item">
                         <span class="bookinfo-menu-item-text bookinfo-menu-item-text_bookname"></span>
                         <div class="bookinfo-menu-item-info bookinfo-menu-item-info_title"></div>
@@ -631,8 +665,12 @@ export const bookshelf = {
                     </div>
                 </div>`;
 
-                // Add popup menu to the book
                 const menuContent = $(bookInfoMenu);
+                const closeLabel = getComputedStyle(document.documentElement).getPropertyValue("--ui_library_backup_close").trim();
+                menuContent.find(".bookinfo-menu-close").attr("aria-label", closeLabel).on("click", (event) => {
+                    event.stopPropagation();
+                    closeBookInfoMenus()?.focus({ preventScroll: true });
+                });
                 menuContent.find(".bookinfo-menu-item-info_title").text(tempBookTitle);
                 menuContent.find(".bookinfo-menu-item-info_filename").text(bookInfo.displayName ?? bookInfo.name);
                 const authorInfo = menuContent.find(".bookinfo-menu-item-info_author");
@@ -648,31 +686,10 @@ export const bookshelf = {
                     if (meta.subjects && meta.subjects.length > 0) menuContent.find(".bookinfo-menu-item-info_subjects").text(meta.subjects.join(", "));
                     if (meta.description) menuContent.find(".bookinfo-menu-item-info_description").text(meta.description);
                 }
+                // Keep one native scrollbar so touch, wheel and keyboard can reach
+                // the full filename and metadata instead of separate clipped fields.
                 book.find(".info-container").append(menuContent);
-                book.find(`#bookinfo-menu-${idx} .bookinfo-menu-item-info`).each(function () {
-                    this.scrollTop = 0;
-                });
-
-                // Proxy scroll events to the bookinfo-menu-item-info elements
-                const menu = book.find(`#bookinfo-menu-${idx}`);
-                const menuElement = menu[0];
-                const scrollTargets = Array.from(menuElement.querySelectorAll(".bookinfo-menu-item-info")).filter(
-                    (el) => el.scrollHeight > el.clientHeight
-                );
-                delegateScroll(menuElement, scrollTargets);
-
-                // Set bookinfo-menu's position to be right above current element
-                const bookInfoMenuWidth = menu.outerWidth();
-                const bookInfoMenuHeight = menu.outerHeight();
-                const targetElementRect = targetElement.getBoundingClientRect();
-                menu.css("top", `${targetElementRect.bottom - targetElementRect.height - bookInfoMenuHeight - 15}px`);
-                menu.css(
-                    "left",
-                    `${targetElementRect.left + targetElementRect.width / 2 - bookInfoMenuWidth / 2 + 3}px`
-                );
-            } else {
-                // Hide popup menu
-                book.find(".bookinfo-menu").remove();
+                positionBookInfoMenu(menuContent[0], targetElement);
             }
 
             // Reset all book cover art when mouseover the bookinfo-menu
@@ -1254,17 +1271,8 @@ export const bookshelf = {
             $(document).off(".bookshelfInfo").on("click.bookshelfInfo", (event) => {
                 if ($(event.target).closest(".bookinfo-menu, .bookinfo-menu-btn").length) return;
                 closeBookInfoMenus();
-            }).off("keydown.bookshelfInfo").on("keydown.bookshelfInfo", (event) => {
-                if (event.key !== "Escape") return;
-                const expanded = document.querySelector(".bookshelf .bookinfo-menu-btn[aria-expanded=true]");
-                if (!expanded) return;
-                const restoreFocus = event.target.closest(".bookinfo-menu, .bookinfo-menu-btn");
-                closeBookInfoMenus();
-                if (restoreFocus) {
-                    event.preventDefault();
-                    expanded.focus({ preventScroll: true });
-                }
             });
+            document.addEventListener("keydown", dismissBookInfoWithEscape, true);
             this._eventSubscriptions = [];
             const register = (event, handler) => {
                 const token = cbReg.add(event, handler);
@@ -1547,7 +1555,9 @@ export const bookshelf = {
 
             $(window).on("resize.bookshelf", () => {
                 $(".booklist").trigger("contentchange");
-                closeBookInfoMenus();
+                const button = document.querySelector(".bookshelf .bookinfo-menu-btn[aria-expanded=true]");
+                const menu = document.getElementById(button?.getAttribute("aria-controls") ?? "");
+                if (menu && button) positionBookInfoMenu(menu, button);
             });
 
             // capable of scrolling booklist within the entire bookshelf
@@ -1588,6 +1598,7 @@ export const bookshelf = {
             this._eventSubscriptions = [];
             $(window).off(".bookshelf");
             $(document).off(".bookshelfInfo");
+            document.removeEventListener("keydown", dismissBookInfoWithEscape, true);
             this._wheelElement?.removeEventListener("wheel", this._wheelHandler);
             this._wheelElement = null;
             this._wheelHandler = null;

@@ -140,7 +140,7 @@ export function showDropZone(focused = false, hideBookshelf = false) {
     // Hide setting menu
     cbReg.go("hideSettingsMenu");
     if (isVariableDefined($(".bookshelf .bookinfo-menu-btn"))) {
-        $(".bookshelf .bookinfo-menu-btn[aria-expanded=true]").attr("aria-expanded", "false");
+        $(".bookshelf .bookinfo-menu-btn[aria-expanded=true]").attr("aria-expanded", "false").removeAttr("aria-controls");
     }
     if (isVariableDefined($(".bookinfo-menu"))) {
         $(".bookinfo-menu").remove();

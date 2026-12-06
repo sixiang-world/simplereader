@@ -271,75 +271,56 @@
     font-size: var(--ui_settingMenuFontSize);
     position: fixed;
     z-index: 1004;
+    box-sizing: border-box;
+    width: min(18rem, calc(100vw - 16px));
+    max-height: calc(100vh - 16px);
+    max-height: calc(100dvh - 16px);
     background-color: var(--bgColor);
     border: 1px solid var(--borderColor);
     border-radius: 8px;
-    padding: 15px 20px;
+    padding: 12px min(16px, 5vw);
     box-shadow: 0 0 5px var(--shadowColor);
-    -webkit-box-shadow: var(--shadowColor) 0 0 5px;
-    -moz-box-shadow: 0 0 5px var(--shadowColor);
     font-family: var(--fontFamily_ui) !important;
-    color: var(--mainColor_active) !important;
-    overflow: unset;
-    pointer-events: none;
+    color: var(--mainColor_active);
+    overflow: auto;
+    overscroll-behavior: contain;
 }
-.bookinfo-menu::before {
-    content: "";
-    position: absolute;
-    bottom: -10px;
-    left: 0;
-    right: 0;
-    margin: auto;
-    width: 20px;
-    height: 20px;
+.bookinfo-menu-actions {
+    position: sticky;
+    top: -12px;
+    display: flex;
+    justify-content: flex-end;
     background: var(--bgColor);
-    -webkit-transform: rotate(135deg);
-    transform: rotate(135deg);
-    border: 1px solid var(--borderColor);
-    box-shadow: 0 0 5px var(--shadowColor);
-    -webkit-box-shadow: var(--shadowColor) 0 0 5px;
-    -moz-box-shadow: 0 0 5px var(--shadowColor);
-    font-family: var(--fontFamily_ui) !important;
-    color: var(--mainColor_active) !important;
-    overflow: unset;
-}
-.bookinfo-menu-clip {
-    position: absolute;
-    bottom: 0;
-    background: inherit;
-    height: 35px;
-    left: 0;
-    right: 0;
-    border-radius: 8px;
     z-index: 1;
 }
+.bookinfo-menu-close {
+    cursor: pointer;
+    width: 44px;
+    height: 44px;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font-size: 1.5rem;
+}
+.bookinfo-menu:focus-visible {
+    outline: 2px solid var(--mainColor_active);
+    outline-offset: -3px;
+}
 .bookinfo-menu_item {
-    display: flex;
-    padding: 7px 0;
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    gap: 8px;
+    padding: 6px 0;
     text-align: left;
+    font-size: 1rem;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
 }
 .bookinfo-menu-item-text {
-    display: inline-block;
-    width: 6.5rem;
     color: var(--fontInfoColor);
-    font-size: 1rem;
-    z-index: 2;
 }
 .bookinfo-menu-item-info {
-    display: block;
-    width: 8rem;
     color: var(--mainColor_active);
-    font-size: 1rem;
-    overflow-wrap: break-word;
-    word-wrap: break-word;
-    max-height: 6.5rem;
-    overflow-x: hidden;
-    overflow-y: auto;
-    z-index: 2;
-    pointer-events: auto !important;
-    scrollbar-width: thin !important;
-    scrollbar-color: var(--mainColor_active) transparent !important;
-    line-height: 1.25;
 }
 /* .bookshelf .book .progress {
     margin-top: 1px;
