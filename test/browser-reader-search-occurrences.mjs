@@ -25,6 +25,39 @@ function book() {
 await withBrowserTest(async ({ browser, productionURL }) => {
     const page = await browser.newPage({ viewport: { width: 980, height: 670 } });
     try {
+        await page.addInitScript(() => {
+            const evidence = window.__verticalEvidence = [];
+            const workerSend = Worker.prototype.postMessage;
+            Worker.prototype.postMessage = function (message, ...rest) {
+                if (message?.pattern === "縦書" && Array.isArray(message.lines)) {
+                    evidence.push({ worker: message.lines.map(line => [line.lineNumber, line.text.includes("縦書"), line.text.slice(0, 12)]) });
+                    this.addEventListener("message", e => evidence.push({ answer: e.data }), { once: true });
+                }
+                return workerSend.call(this, message, ...rest);
+            };
+            const observed = new WeakSet();
+            new MutationObserver(() => {
+                for (const f of document.querySelectorAll("#content [data-staging] iframe[data-epub-primary]")) {
+                    if (observed.has(f)) continue;
+                    observed.add(f);
+                    f.addEventListener("load", () => {
+                        const w = f.contentWindow, d = f.contentDocument, target = d?.getElementById("hit-165");
+                        if (target?.textContent !== "縦書") return;
+                        const r = d.createRange(); r.selectNodeContents(target);
+                        evidence.push({
+                            staging: f.closest("[data-staging]") !== null,
+                            hostVisibility: getComputedStyle(f).visibility,
+                            documentVisibility: d.visibilityState,
+                            frame: [w.innerWidth, w.innerHeight],
+                            writingMode: w.getComputedStyle(d.documentElement).writingMode,
+                            hitVisibility: w.getComputedStyle(target).visibility,
+                            hitDisplay: w.getComputedStyle(target).display,
+                            rects: [...r.getClientRects()].map(rect => rect.toJSON()),
+                        });
+                    });
+                }
+            }).observe(document, { childList: true, subtree: true });
+        });
         await page.goto(productionURL + "/reader/?auto_open_last_book=false&epub_original_layout=true");
         await page.waitForFunction(() => document.querySelector("#dropzone-text")?.classList.contains("dropzone-text-text"));
         await page.evaluate(() => window.fetchVersionDataPromise);
@@ -74,6 +107,8 @@ await withBrowserTest(async ({ browser, productionURL }) => {
                         scroll: active && [active.scrollX, active.scrollY],
                         viewport: active && [active.innerWidth, active.innerHeight],
                         rects,
+                        evidence: window.__verticalEvidence,
+                        userAgent: navigator.userAgent,
                     };
                 }).catch(() => null);
                 throw new Error(`Expected visible search hit ${id} (${text}); last state: ${JSON.stringify(actual)}`, { cause: error });
