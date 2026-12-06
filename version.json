@@ -11,7 +11,11 @@
                     "手动切换界面中英文时同步更新网页语言，让读屏使用对应语言。",
                     "书架详情会保持在窗口内。长文件名可滚动读全，键盘可以关闭并回到原按钮，触屏也有可点的关闭按钮。",
                     "在窄窗口放大系统文字或改变窗口大小时，书架仍可见，书卡会重新排列，不用刷新才能恢复。",
-                    "复制分享链接失败时不再显示上次的「已复制」。链接会保留并被选中，方便手动复制。"
+                    "复制分享链接失败时不再显示上次的「已复制」。链接会保留并被选中，方便手动复制。",
+                    "单个或批量导入时，易笺会先验证 EPUB 再替换正在阅读的书或写入书库。损坏或误标为 EPUB 的文件会提示失败，不会挤掉当前阅读内容；同一批次里的有效书仍可导入。",
+                    "用键盘打开书架详情时，焦点引起的小幅滚动不会关掉详情。滚出对应书卡后详情才关闭，并在需要时把焦点还给原按钮。",
+                    "主题开关支持键盘和读屏，分享链接输入框有可朗读的名称。",
+                    "打开链接时保留普通页面锚点和查询参数，仅清理旧版的特殊锚点。"
                 ],
                 "en": [
                     "Multi-volume restore checks the original files that are still in the library. Clearing or deleting books no longer lets old receipts make an incomplete archive appear complete.",
@@ -20,7 +24,11 @@
                     "Changing the interface language also updates the page language so screen readers can use the chosen language.",
                     "Book details stay within the visible window. Scroll to read a long filename, close with the keyboard and return to its button, or tap the on-screen close control.",
                     "The bookshelf remains visible and rearranges its cards when text is enlarged or a narrow window is resized, without requiring a refresh.",
-                    "When copying a share link fails, the previous success message is cleared and the link stays available and selected for manual copying."
+                    "When copying a share link fails, the previous success message is cleared and the link stays available and selected for manual copying.",
+                    "SimpleReader validates EPUB files before replacing the current book or adding them to the library, whether you open one file or several. Invalid files show an error without interrupting current reading, and valid books in the same batch can still import.",
+                    "Opening book details using the keyboard no longer closes them when focus scrolls the shelf slightly. The details close when their book moves out of view, returning focus to its button when needed.",
+                    "The theme switch is accessible by keyboard and screen readers, and the share-link field has a readable name.",
+                    "Opening a link preserves its ordinary fragment and query parameters, cleaning up only the legacy special fragment."
                 ]
             }
         },
