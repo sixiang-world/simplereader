@@ -14,8 +14,14 @@ function installStyles(doc) {
 }
 
 function usefulRect(item) {
-    for (const r of item.getClientRects()) if (r.width && r.height) return r;
-    return null;
+    let edge = null;
+    for (const r of item.getClientRects()) {
+        if (r.width && r.height) return r;
+        // Missing or zero-advance glyphs can still expose a real line or
+        // column position. They are not equivalent to author-hidden text.
+        if (!edge && item.startContainer && (r.width || r.height)) edge = r;
+    }
+    return edge;
 }
 
 // Re-read the actual glyph rectangle after scrolling each nested scroller.
@@ -58,6 +64,7 @@ function overlay(doc, ranges) {
     const win = doc.defaultView;
     const layer = doc.createElement("div");
     layer.setAttribute("aria-hidden", "true");
+    layer.dataset.searchHitOverlay = "";
     layer.style.cssText = "position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:2147483646";
     doc.body.append(layer);
     let frame;
@@ -66,9 +73,13 @@ function overlay(doc, ranges) {
         layer.replaceChildren();
         let count = 0;
         for (const range of ranges) for (const r of range.getClientRects()) {
-            if (r.bottom < 0 || r.right < 0 || r.left > win.innerWidth || r.top > win.innerHeight || !r.width || !r.height) continue;
+            if (r.bottom < 0 || r.right < 0 || r.left > win.innerWidth || r.top > win.innerHeight || (!r.width && !r.height)) continue;
             const tile = doc.createElement("span");
-            tile.style.cssText = `position:absolute;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;background:rgba(255,180,0,.48);pointer-events:none`;
+            const width = Math.max(2, r.width), height = Math.max(2, r.height);
+            const left = r.width < 2 ? Math.max(0, Math.min(r.left, win.innerWidth - width)) : r.left;
+            const top = r.height < 2 ? Math.max(0, Math.min(r.top, win.innerHeight - height)) : r.top;
+            const alpha = r.width && r.height ? .48 : .65;
+            tile.style.cssText = `position:absolute;left:${left}px;top:${top}px;width:${width}px;height:${height}px;background:rgba(255,180,0,${alpha});pointer-events:none`;
             layer.append(tile);
             if (++count >= 256) return;
         }
@@ -134,7 +145,7 @@ export function paintSearchHit(doc, nodes, offsets, spacedAlts = false) {
         let { left, top, right, bottom } = head;
         for (const piece of pieces) {
             const rect = piece.getBoundingClientRect();
-            if (!rect.width || !rect.height) continue;
+            if ((!rect.width || !rect.height) && !(piece.startContainer && (rect.width || rect.height))) continue;
             left = Math.min(left, rect.left); right = Math.max(right, rect.right);
             top = Math.min(top, rect.top); bottom = Math.max(bottom, rect.bottom);
         }
@@ -149,15 +160,21 @@ export function paintSearchHit(doc, nodes, offsets, spacedAlts = false) {
     for (const image of images) image.dataset.searchHighlightImage = "";
     const win = doc.defaultView;
     const registry = win.CSS?.highlights;
-    let clear = null;
+    let clearMarker;
     if (ranges.length && registry && win.Highlight) {
         const highlight = new win.Highlight();
         for (const range of ranges) highlight.add(range);
         registry.set(hitName, highlight);
-        clear = () => registry.delete(hitName);
-    } else if (ranges.length) clear = overlay(doc, ranges);
+        // CSS highlights have no painted area for zero-advance glyphs.
+        const edges = ranges.filter(range => {
+            const rect = usefulRect(range);
+            return rect && (!rect.width || !rect.height);
+        });
+        if (edges.length) clearMarker = overlay(doc, edges);
+    } else if (ranges.length) clearMarker = overlay(doc, ranges);
     return () => {
-        clear?.();
+        registry?.delete(hitName);
+        clearMarker?.();
         for (const image of images) delete image.dataset.searchHighlightImage;
     };
 }
