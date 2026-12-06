@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ---
 
+## [2.9.3] — 2026-12-06
+
+- 本地质量验证候选。基于已通过回归的 2.9.2 恢复检查点；本次暂无已验收的新功能变化。
+
+**English**
+
+- Local quality-validation candidate based on the verified 2.9.2 recovery checkpoint. No newly accepted feature changes yet.
+
 ## [2.9.2] — 2026-12-06
 
 - 打开设置但不改动时，退出不会把链接临时指定的选项或匿名阅读状态设为默认；修改设置只保存你实际改动的选项。
