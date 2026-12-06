@@ -19,7 +19,7 @@ await withBrowserTest(async({browser,baseURL})=>{
    localStorage.setItem('t2s_auto_detect','false');
    await FileHandler.handleEpubFile(new File([Uint8Array.from(bytes)],'integrity.epub',{type:'application/epub+zip'}));
    const key='OPS/Text/chapter2.xhtml#second';const line=C.VARS.FRAGMENT_TO_LINE[key];
-   const initial={mapped:line,actual:C.VARS.FILE_CONTENT_CHUNKS.findIndex(l=>l.content.includes('Second chapter')),notes:Object.keys(C.VARS.FOOTNOTE_MAP),ranges:C.VARS.SPINE_RANGES.length,version:saved.epubConverterVersion};
+   const initial={mapped:line,actual:C.VARS.FILE_CONTENT_CHUNKS.findIndex(l=>l.content.includes('Second chapter')),notes:Object.keys(C.VARS.FOOTNOTE_MAP),ranges:C.VARS.SPINE_RANGES.length,version:saved.epubConverterVersion,expectedVersion:C.CONST_FILE.EPUB_CONVERTER_VERSION};
    const shownSimplified=C.VARS.FILE_CONTENT_CHUNKS.some(l=>l.content.includes('阅读'));
    const storedTraditional=saved.file_content_chunks.some(l=>l.content.includes('閱讀'));
    settings.values.t2s_enabled=false;
@@ -60,7 +60,7 @@ await withBrowserTest(async({browser,baseURL})=>{
    return {initial,restored,shownSimplified,storedTraditional,restoredTraditional,staleOpen,cancelled:outcomes[0].status,last:outcomes[1].status,current,history:C.VARS.HISTORY_LINE_NUMBER};
   }finally{cbReg.rm(token);}
  },bytes);
- assert.equal(result.initial.mapped,result.initial.actual);assert.equal(result.initial.ranges,2);assert.ok(result.initial.notes.includes('OPS/Text/chapter 1.xhtml#note'));assert.equal(result.initial.version,5);
+ assert.equal(result.initial.mapped,result.initial.actual);assert.equal(result.initial.ranges,2);assert.ok(result.initial.notes.includes('OPS/Text/chapter 1.xhtml#note'));assert.equal(result.initial.version,result.initial.expectedVersion);
  assert.equal(result.restored.mapped,result.initial.mapped);assert.deepEqual(result.restored.notes,result.initial.notes);assert.equal(result.restored.ranges,2);
  assert.deepEqual([result.shownSimplified,result.storedTraditional,result.restoredTraditional],[true,true,true]);
  assert.deepEqual(result.staleOpen,{success:false,current:'after-lookup.epub'});

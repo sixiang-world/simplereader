@@ -35,6 +35,7 @@ import { EpubConverter } from "../epub/epub-converter.js";
 import { openEpubArchive } from "../epub/epub-archive.js";
 import { createEpubImageSession, isSupportedEpubImageMime } from "../epub/epub-image-urls.js";
 import { findEpubPosition, parseEpubPosition, readEpubPosition, resolveEpubPosition, saveEpubPosition } from "../epub/epub-position.js";
+import { bindEpubImageViewer } from "../reader/epub-image-viewer.js";
 import { refreshBookmarkControls } from "../reader/bookmarks.js";
 import { readBookProgress, writeBookProgress } from "../../core/book-progress.js";
 import { paginateEpub } from "../../../../shared/core/file/epub-pagination.js";
@@ -74,6 +75,11 @@ import {
 } from "../../utils/helpers/reader.js";
 import { validateFontFile } from "../../utils/helpers/fonts.js";
 
+let unbindComfortImages;
+function closeComfortImages() { unbindComfortImages?.(); unbindComfortImages = null; }
+cbReg.register("reader:willLoad", closeComfortImages);
+cbReg.register("closeBook", closeComfortImages);
+
 /**
  * @class FileHandler
  * @classdesc Handles file uploads and processing
@@ -108,6 +114,7 @@ export class FileHandler {
      */
     static async openLaunchedEpub(file) {
         const controller = new AbortController();
+        this.#pendingLaunch?.abort();
         this.#pendingLaunch = controller;
         const activate = async () => {
             controller.signal.throwIfAborted();
@@ -132,7 +139,10 @@ export class FileHandler {
         const { signal } = controller;
         try {
             const epub = await EpubConverter.openPackage(file, { signal, archive: openEpubArchive });
-            if (!epub.chapters.some(chapter => epub.zip.file(chapter.path))) {
+            const chapters = CONFIG.CONST_CONFIG.EPUB_ORIGINAL_LAYOUT
+                ? (await (await import("../epub/original-renderer.js")).openOriginalPublication(epub, {signal})).spine
+                : epub.chapters;
+            if (!chapters.some(chapter => epub.zip.file(chapter.path))) {
                 throw new Error("EPUB has no readable chapters");
             }
         } finally {
@@ -169,6 +179,8 @@ export class FileHandler {
         updatePaginationCalculations(false);
         GetScrollPositions(false);
         refreshBookmarkControls(reader);
+        closeComfortImages();
+        if (CONFIG.VARS.IS_EPUB) unbindComfortImages = bindEpubImageViewer(CONFIG.DOM_ELEMENT.CONTENT_CONTAINER);
     }
 
     /**
@@ -234,7 +246,13 @@ export class FileHandler {
         const allFiles = Array.from(fileList);
         if (!allFiles.length) return;
         const bookshelfOnly = allFiles.length > 1 || isOnServer;
-        const signal = bookshelfOnly ? null : FileHandler.beginLoad();
+        // A single EPUB should not tear down the current book while its ZIP or
+        // first render can still fail. Manual intent still supersedes pending OS launches.
+        const stageEpub = !bookshelfOnly && CONFIG.CONST_CONFIG.EPUB_ORIGINAL_LAYOUT &&
+            allFiles[0].name.toLowerCase().endsWith(CONFIG.CONST_FILE.SUPPORTED_EPUB_EXT);
+        if (stageEpub) { this.#manualLoadGeneration++; this.#pendingLaunch?.abort(); }
+        const generation = this.#manualLoadGeneration;
+        let signal = bookshelfOnly || stageEpub ? null : FileHandler.beginLoad();
 
         const epubFiles = [];
         let txtFiles = [];
@@ -257,11 +275,16 @@ export class FileHandler {
             signal?.throwIfAborted();
         }
 
+        if (stageEpub && generation !== this.#manualLoadGeneration) return;
         if (!bookshelfOnly && epubFiles.length) {
-            await FileHandler.openEpubFile(epubFiles[0], signal);
+            if (stageEpub) {
+                try { await this.openLaunchedEpub(epubFiles[0]); }
+                catch (error) { if (error?.name !== "AbortError") this.#reportPublicationError(error); }
+            } else await FileHandler.openEpubFile(epubFiles[0], signal);
             return;
         }
 
+        if (stageEpub && txtFiles.length) signal = FileHandler.beginLoad();
         if (invalidEpubs.length) {
             PopupManager.showNotification({
                 iconName: "WRONG_FILE_TYPE", iconColor: "error",
@@ -722,6 +745,46 @@ export class FileHandler {
     static async openEpubFile(file, signal = FileHandler.beginLoad(), activate = null) {
         // Sample once for this open. Toggling settings must not replace a book
         // that's already being read or interrupt an in-flight chapter.
+        if (import.meta.env && CONFIG.CONST_CONFIG.EPUB_ORIGINAL_LAYOUT) {
+            try {
+                const {openPublicationSession} = await import("../reader/publication-session.js");
+                const pkg = await EpubConverter.openPackage(file, {signal, archive:openEpubArchive});
+                const getBookId = () => CONFIG.CONST_CONFIG.ANONYMOUS_MODE || !CONFIG.RUNTIME_CONFIG.ENABLE_BOOKSHELF ? "" : allocateBookId(file);
+                let id = "";
+                const bookName = pkg.metadata.title || removeFileExtension(file.name);
+                const author = pkg.metadata.author || "";
+                await openPublicationSession(pkg, {signal,getBookId,onError:error => this.#reportPublicationError(error),
+                    activate:async (host,session) => {
+                        if (activate) await activate();
+                        signal.throwIfAborted();
+                        resetVars(host);
+                        id = getBookId();
+                        Object.assign(CONFIG.VARS, {
+                            IS_EPUB:true, IS_BOOK_OPENED:true, BOOK_ID:id, FILENAME:file.name,
+                            IS_EASTERN_LAN:TextProcessor.getLanguage(bookName + " " + (pkg.metadata.language || "")),
+                            ENCODING:"utf-8", BOOK_AND_AUTHOR:{bookName,author,bookNameRE:bookName,authorRE:author},
+                            EPUB_COVER_DATA_URL:pkg.coverDataUrl, EPUB_META:pkg.metadata, EPUB_SESSION:session,
+                            CURRENT_PAGE:1,PAGE_BREAKS:[0],INIT:false,
+                        });
+                        setTitle(bookName);
+                        reader.processTOC();
+                        hideDropZone(false); hideLoadingScreen(false); showContent();
+                    },
+                });
+                signal.throwIfAborted();
+                await cbReg.go("applyReaderMode");
+                await cbReg.go("updateUILanguage", {lang:getCurrentDisplayLanguage(),saveToLocalStorage:false});
+                await this.#saveEpubOriginal(id,file,pkg,signal);
+                signal.throwIfAborted();
+                this.markProcessingComplete(); this.markDBSaveComplete();
+                await cbReg.go("fileAfter");
+                return true;
+            } catch(error) {
+                signal.throwIfAborted();
+                if (activate) throw error;
+                this.#reportPublicationError(error); return false;
+            }
+        }
         if (!import.meta.env || !CONFIG.CONST_CONFIG.EPUB_CHAPTER_MODE) {
             try {
                 await this.handleEpubFile(file, signal, activate);
@@ -925,6 +988,13 @@ export class FileHandler {
             console.error(error);
             return false;
         }
+    }
+
+    static #reportPublicationError(error) {
+        console.warn("Could not render EPUB publication", error);
+        PopupManager.showNotification({iconName:"ERROR",iconColor:"error",text:getCurrentDisplayLanguage() === "zh"
+            ? "原书排版未能打开。可在阅读设置关闭「EPUB 使用原书排版」，再用易笺排版打开。"
+            : "Publisher layout could not open this EPUB. For reader layout, turn off “Use publisher layout for EPUB” in Reading settings and reopen."});
     }
 
     static #createEpubFootnoteSource(epub, filename, title, author, signal, assetURL) {

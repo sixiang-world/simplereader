@@ -20,6 +20,16 @@
             ]
         },
         {
+            "title": "选择 EPUB 排版或查看大图",
+            "folded": true,
+            "content": [
+                "##保留原书图文##：在「设置 → 阅读界面 → 正文」开启「EPUB 使用原书排版」，然后重新打开书籍。它优先使用 EPUB 自带的字体、样式和图片；固定版式等比显示，书籍和窗口允许时自动并排，否则显示单页。",
+                "##改用易笺样式##：关闭「EPUB 使用原书排版」再打开，可以使用易笺的字号、段落和繁简转换。「EPUB 按章打开」只作用于易笺排版。",
+                "##放大插图##：点击图上的放大镜，选择「适应屏幕」或「原始大小」。聚焦图片后也可按 Enter 打开，按 Esc 回到正文。固定版式的整页缩放：聚焦页面后按 + 或 -，按 0 恢复适应窗口。",
+                "##显示不完整##：原书排版不运行书内脚本，不自动连接外部资源，不支持加密正文。若排版异常，可切回易笺排版试读。"
+            ]
+        },
+        {
             "title": "无限滚动模式",
             "folded": false,
             "content": [
@@ -105,6 +115,16 @@
                 "##First open##: Right-click an EPUB in File Explorer and choose SimpleReader under Open with. Allow access when prompted; Just once keeps your current default app.",
                 "##Double-click##: To use SimpleReader for every double-click, set it as your default EPUB app. Opening a second book normally reuses the existing window.",
                 "##Offline##: While online, wait for the offline-ready message at the bottom of Settings → General. You can then open a local EPUB without a connection, even if it is not in the library."
+            ]
+        },
+        {
+            "title": "Choose an EPUB layout or view an illustration",
+            "folded": true,
+            "content": [
+                "##Keep the book’s appearance##: Turn on Use publisher layout for EPUB in Settings → Reader UI → Main Content and reopen the book. It prioritizes bundled fonts, styles, and images. Fixed pages scale proportionally; facing pages appear together when both the book and window allow it.",
+                "##Use reader styling##: Turn off Use publisher layout for EPUB and reopen to use SimpleReader’s font sizing, paragraph settings, and character conversion. Open EPUB chapter by chapter applies only to reader layout.",
+                "##See a larger illustration##: Click the magnifying glass on an image and choose Fit to screen or Actual size. Press Enter on a focused image, then Esc to return to the text. To zoom an entire fixed-layout page, focus the page and press + or -. Press 0 to fit it again.",
+                "##When content is missing##: Publisher layout does not run book scripts or fetch external assets automatically. Encrypted text is not supported. Try reopening in reader layout if the publisher layout looks wrong."
             ]
         },
         {

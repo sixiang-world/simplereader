@@ -110,6 +110,7 @@ export function getIsBookFinished(filename) {
  * @returns {void}
  */
 export function GetScrollPositions(toSetHistory = true, gotoPageClicked = false) {
+    if (CONFIG.VARS.EPUB_SESSION?.isOriginal) return; // The publication viewport owns its own scrolling axis.
     // console.log(
     //     `GetScrollPositions() called, gotoTitle_Clicked: ${CONFIG.VARS.GOTO_TITLE_CLICKED}; gotoPage_Clicked: ${gotoPageClicked}`
     // );
@@ -552,6 +553,7 @@ export function unfreezeContent() {
  * @param {number} lineNumber - The current line number
  */
 export function setHistory(filename, lineNumber) {
+    if (CONFIG.VARS.EPUB_SESSION?.isOriginal) return;
     if (!filename || !Number.isSafeInteger(lineNumber) || lineNumber < 0) return;
     if (CONFIG.VARS.EPUB_SESSION && filename === CONFIG.VARS.BOOK_ID) {
         if (!CONFIG.VARS.EPUB_SESSION.signal.aborted) saveEpubPosition(filename, CONFIG.VARS.FILE_CONTENT_CHUNKS, lineNumber);

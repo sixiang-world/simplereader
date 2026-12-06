@@ -52,7 +52,7 @@ const fixtureNames = {
     manual: 'Manual seed.epub', cold: '测试 启动 章节.EPUB', a: 'Launch queue A.epub', b: 'Launch queue B.epub',
     batch1: 'Batch as shelf A.epub', batch2: '批量 同读.epub', protected: 'Preserve chapter after bad launch.epub',
     slow: 'Slow file losing to manual picker.epub', manualWins: 'Manual selection priority.epub',
-    blank: 'Blank first EPUB chapter.epub', privateRead: 'Anonymous in-flight read.epub', newOffline: 'New unseen offline 书.epub',
+    publisher: 'New offline publisher edition.epub', blank: 'Blank first EPUB chapter.epub', privateRead: 'Anonymous in-flight read.epub', newOffline: 'New unseen offline 书.epub',
 };
 const files = {};
 for (const [key, name] of Object.entries(fixtureNames)) {
@@ -61,10 +61,13 @@ for (const [key, name] of Object.entries(fixtureNames)) {
     zip.file('QA/book.opf', '<package xmlns:dc="http://purl.org/dc/elements/1.1/"><metadata>' +
       '<dc:title>Launch test ' + key + '</dc:title><dc:language>en</dc:language></metadata><manifest>' +
       '<item id="one" href="one.xhtml" media-type="application/xhtml+xml"/><item id="two" href="two.xhtml" media-type="application/xhtml+xml"/>' +
+      (key === 'publisher' ? '<item id="aux" href="note.xhtml" media-type="application/xhtml+xml"/>' : '') +
       '</manifest><spine><itemref idref="one"/><itemref idref="two"/></spine></package>');
     const marker = 'Launch reader sentinel ' + key;
     zip.file('QA/one.xhtml', key === 'blank' ? '<html><body>  </body></html>' :
-        '<html><body><h2>Start chapter</h2><p>' + marker + '</p></body></html>');
+        '<html><body><h2>Start chapter</h2><p>' + marker + '</p>' +
+        (key === 'publisher' ? '<a href="note.xhtml#note">Publisher note</a>' : '') + '</body></html>');
+    if (key === 'publisher') zip.file('QA/note.xhtml','<html><body><aside id="note">A reference outside the spine</aside></body></html>');
     zip.file('QA/two.xhtml', '<html><body><h2>Final chapter</h2><p>End launch fixture ' + key + '</p></body></html>');
     const bytes = await zip.generateAsync({ type: 'nodebuffer' });
     const filePath = join(scratch, name);
@@ -78,6 +81,9 @@ const malformed = { name: 'bad source.epub', type: 'application/epub+zip', bytes
 async function inject(context, { initial = [], api = true, capture = [], prefSeed = true } = {}) {
     await context.addInitScript(({ initial, api, capture, prefSeed }) => {
         if (prefSeed && !localStorage.launchTestLang) {
+            // This suite inspects the two comfort implementations and their conversion/cache lifecycle.
+            // Publisher layout has its own isolated-frame regression cases.
+            localStorage.setItem('epub_original_layout', 'false');
             localStorage.setItem('launchTestLang', '1');
             localStorage.setItem('UILang', 'en');
             localStorage.setItem('ui_language', 'en');
@@ -383,6 +389,27 @@ try {
     p = persistent.pages()[0] ?? await persistent.newPage(); guard(p, base);
     await boot(p, sub + '?open-file=1'); await ready(p, sub); await body(p, files.newOffline);
     assert.equal((await rows(p)).find(x => x.name === files.newOffline.name)?.sha, files.newOffline.hash);
+    // A cold launch of publisher layout must work without seeing any of its lazy
+    // modules online, use the same file-action URL, and preserve the visible document
+    // if a later system launch fails. This exercises real SW-cached JS and a real iframe.
+    await persistent.close(); persistent=undefined;
+    persistent = await launch([[payload(files.publisher)]]);
+    p = persistent.pages()[0] ?? await persistent.newPage(); guard(p,base);
+    await boot(p,sub+'?open-file=1&epub_original_layout=true'); await ready(p,sub);
+    const publisher = p.frameLocator('#content iframe[data-epub-primary], #content iframe[data-epub-original]:only-child').first();
+    await publisher.getByText(files.publisher.marker,{exact:true}).waitFor();
+    assert.equal((await rows(p)).find(x=>x.name===files.publisher.name)?.sha,files.publisher.hash);
+    await publisher.getByText('Publisher note').click();
+    const note = p.locator('dialog.epub-reference-dialog');
+    await note.frameLocator('iframe').getByText('A reference outside the spine').waitFor();
+    await note.getByRole('button').click();
+    await emit(p,[{...malformed,name:'bad publisher replacement.epub'}]);
+    await p.waitForFunction(()=>window.readerLaunchSmoke.notices.some(s=>s.includes('bad publisher replacement.epub')));
+    assert(await publisher.getByText(files.publisher.marker,{exact:true}).isVisible());
+    await p.locator('#reader-bookmarks summary').click();
+    await p.locator('.epub-chapter-nav [data-epub-chapter="1"]').click();
+    await publisher.getByText('End launch fixture publisher',{exact:true}).waitFor();
+    console.log('PASS cold offline publisher EPUB system launch, off-spine note and return, malformed replacement retained a working reader');
     assert(rejectedOriginRequests > 0);
     for (const f of Object.values(files)) assert.equal(sha(await readFile(f.filePath)), f.hash);
     assert.deepEqual(serverWrites, []);

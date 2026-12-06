@@ -314,10 +314,14 @@
     --ui_separator_settings_file_en: "Settings File";
     --ui_separator_t2s_zh: "繁简转换";
     --ui_separator_t2s_en: "T2S Conversion";
+    --ui_epub_original_layout_zh: "EPUB 使用原书排版";
+    --ui_epub_original_layout_en: "Use publisher layout for EPUB";
+    --ui_epub_original_layout_note_zh: "保留书中字体、图文和版式。关闭可使用易笺排版、字号与繁简转换；下次打开 EPUB 生效。";
+    --ui_epub_original_layout_note_en: "Keep the book’s typography, images and layout. Turn off for reader styling, text sizing and character conversion. Applies on next open.";
     --ui_epub_chapter_mode_zh: "EPUB 按章打开";
     --ui_epub_chapter_mode_en: "Open EPUB chapter by chapter";
-    --ui_epub_chapter_mode_note_zh: "开启后只加载当前章节；关闭后整本加载。下次打开 EPUB 时生效。";
-    --ui_epub_chapter_mode_note_en: "On loads only the current chapter; off loads the whole book. Applies the next time you open an EPUB.";
+    --ui_epub_chapter_mode_note_zh: "仅用于易笺排版：开启后只加载当前章节；关闭后整本加载。下次打开 EPUB 时生效。";
+    --ui_epub_chapter_mode_note_en: "In reader layout only: on loads the current chapter; off loads the whole book. Applies the next time you open an EPUB.";
     --ui_t2s_enabled_zh: "繁体转简体";
     --ui_t2s_enabled_en: "Traditional → Simplified";
     --ui_t2s_enabled_note_zh: "离线 OpenCC 词汇转换；关闭后重新打开书籍显示原文";
@@ -908,6 +912,8 @@
     --ui_go_line_invalid: var(--ui_go_line_invalid_zh);
     --ui_separator_settings_file: var(--ui_separator_settings_file_zh);
     --ui_separator_t2s: var(--ui_separator_t2s_zh);
+    --ui_epub_original_layout: var(--ui_epub_original_layout_zh);
+    --ui_epub_original_layout_note: var(--ui_epub_original_layout_note_zh);
     --ui_epub_chapter_mode: var(--ui_epub_chapter_mode_zh);
     --ui_epub_chapter_mode_note: var(--ui_epub_chapter_mode_note_zh);
     --ui_t2s_enabled: var(--ui_t2s_enabled_zh);
@@ -1149,6 +1155,8 @@
     --ui_go_line_invalid: var(--ui_go_line_invalid_en);
     --ui_separator_settings_file: var(--ui_separator_settings_file_en);
     --ui_separator_t2s: var(--ui_separator_t2s_en);
+    --ui_epub_original_layout: var(--ui_epub_original_layout_en);
+    --ui_epub_original_layout_note: var(--ui_epub_original_layout_note_en);
     --ui_epub_chapter_mode: var(--ui_epub_chapter_mode_en);
     --ui_epub_chapter_mode_note: var(--ui_epub_chapter_mode_note_en);
     --ui_t2s_enabled: var(--ui_t2s_enabled_en);
@@ -1525,6 +1533,12 @@
 }
 #settingLabel-setting_separator_t2s::before {
     content: var(--ui_separator_t2s);
+}
+#settingLabel-setting_epub_original_layout::before {
+    content: var(--ui_epub_original_layout);
+}
+#tooltip-setting_epub_original_layout::before {
+    content: var(--ui_epub_original_layout_note);
 }
 #settingLabel-setting_epub_chapter_mode::before {
     content: var(--ui_epub_chapter_mode);

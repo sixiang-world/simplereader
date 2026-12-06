@@ -235,6 +235,7 @@ export const reader = {
      * @public
      */
     showCurrentPageContent() {
+        if (CONFIG.VARS.EPUB_SESSION?.isOriginal) return;
         try {
             const contentChunks = CONFIG.VARS.FILE_CONTENT_CHUNKS;
             const maxLines = contentChunks.length;
@@ -337,7 +338,7 @@ export const reader = {
                 tempItem.innerText = "«";
                 paginationItem_prev.appendChild(tempItem);
 
-                if (CONFIG.VARS.CURRENT_PAGE === 1 && !(CONFIG.VARS.EPUB_SESSION?.index > 0)) {
+                if (CONFIG.VARS.EPUB_SESSION?.isOriginal ? !CONFIG.VARS.EPUB_SESSION.canMove(-1) : CONFIG.VARS.CURRENT_PAGE === 1 && !(CONFIG.VARS.EPUB_SESSION?.index > 0)) {
                     paginationItem_prev.classList.add("disabled-btn");
                 }
                 paginationList.appendChild(paginationItem_prev);
@@ -401,7 +402,7 @@ export const reader = {
                 tempItem.innerText = "»";
                 paginationItem_next.appendChild(tempItem);
 
-                if (CONFIG.VARS.CURRENT_PAGE === CONFIG.VARS.TOTAL_PAGES && !this.hasNextEpubChapter()) {
+                if (CONFIG.VARS.EPUB_SESSION?.isOriginal ? !CONFIG.VARS.EPUB_SESSION.canMove(1) : CONFIG.VARS.CURRENT_PAGE === CONFIG.VARS.TOTAL_PAGES && !this.hasNextEpubChapter()) {
                     paginationItem_next.classList.add("disabled-btn");
                 }
                 paginationList.appendChild(paginationItem_next);
@@ -502,6 +503,7 @@ export const reader = {
      * @public
      */
     gotoPrevPage(toBottom = false) {
+        if (CONFIG.VARS.EPUB_SESSION?.isOriginal) return CONFIG.VARS.EPUB_SESSION.move(-1);
         if (CONFIG.VARS.CURRENT_PAGE > 1) {
             this.gotoPage(CONFIG.VARS.CURRENT_PAGE - 1, toBottom ? "bottom" : "top");
             return true;
@@ -521,6 +523,7 @@ export const reader = {
      * @public
      */
     gotoNextPage(toBottom = false) {
+        if (CONFIG.VARS.EPUB_SESSION?.isOriginal) return CONFIG.VARS.EPUB_SESSION.move(1);
         if (CONFIG.VARS.CURRENT_PAGE < CONFIG.VARS.TOTAL_PAGES) {
             this.gotoPage(CONFIG.VARS.CURRENT_PAGE + 1, toBottom ? "bottom" : "top");
             return true;
@@ -546,6 +549,7 @@ export const reader = {
      * @public
      */
     gotoPage(page, scrollTo = "top", saveHistory = true) {
+        if (CONFIG.VARS.EPUB_SESSION?.isOriginal) return CONFIG.VARS.EPUB_SESSION.show(page - 1);
         CONFIG.VARS.CURRENT_PAGE = isNaN(page)
             ? CONFIG.VARS.CURRENT_PAGE
             : Math.max(1, Math.min(page, CONFIG.VARS.TOTAL_PAGES));
@@ -609,6 +613,7 @@ export const reader = {
      * @public
      */
     async gotoLine(lineNumber, isTitle = true, saveHistory = true) {
+        if (CONFIG.VARS.EPUB_SESSION?.isOriginal) return CONFIG.VARS.EPUB_SESSION.seekLine(lineNumber) ? 0 : -1;
         const filename = CONFIG.VARS.BOOK_ID;
         const chunks = CONFIG.VARS.FILE_CONTENT_CHUNKS;
         const isCurrent = () => filename === CONFIG.VARS.BOOK_ID && chunks === CONFIG.VARS.FILE_CONTENT_CHUNKS;
@@ -667,6 +672,7 @@ export const reader = {
      * @public
      */
     async gotoPrevChapter() {
+        if (CONFIG.VARS.EPUB_SESSION?.isOriginal) return CONFIG.VARS.EPUB_SESSION.move(-1);
         try {
             const epub = CONFIG.VARS.EPUB_SESSION;
             if (epub) return await epub.show(epub.index - 1);
@@ -689,6 +695,7 @@ export const reader = {
      * @public
      */
     async gotoNextChapter() {
+        if (CONFIG.VARS.EPUB_SESSION?.isOriginal) return CONFIG.VARS.EPUB_SESSION.move(1);
         try {
             const epub = CONFIG.VARS.EPUB_SESSION;
             if (epub) return await epub.show(epub.index + 1);
@@ -1134,10 +1141,10 @@ export function initReader() {
 
         const navigationMap = {
             ArrowLeft: (e) => {
-                    return CONFIG.CONST_CONFIG.SHORTCUTS.arrow_left ? handleNavigation(e, () => reader.gotoPrevPage(true)) : null;
+                    return CONFIG.CONST_CONFIG.SHORTCUTS.arrow_left ? handleNavigation(e, () => CONFIG.VARS.EPUB_SESSION?.rtl ? reader.gotoNextPage() : reader.gotoPrevPage(true)) : null;
             },
             ArrowRight: (e) => {
-                    return CONFIG.CONST_CONFIG.SHORTCUTS.arrow_right ? handleNavigation(e, () => reader.gotoNextPage()) : null;
+                    return CONFIG.CONST_CONFIG.SHORTCUTS.arrow_right ? handleNavigation(e, () => CONFIG.VARS.EPUB_SESSION?.rtl ? reader.gotoPrevPage(true) : reader.gotoNextPage()) : null;
             },
             PageUp: (e) =>
                 CONFIG.CONST_CONFIG.SHORTCUTS.page_up ? handleNavigation(e, () => reader.gotoPrevChapter()) : null,
@@ -1177,6 +1184,7 @@ export function initReader() {
     if (progressBar) {
         progressBar.addEventListener("input", (e) => {
             const value = parseFloat(e.target.value);
+            if (CONFIG.VARS.EPUB_SESSION?.isOriginal) {CONFIG.VARS.EPUB_SESSION.showProgress(value); return;}
             const totalLines = CONFIG.VARS.FILE_CONTENT_CHUNKS.length;
             if (totalLines <= 0) return;
 

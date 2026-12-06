@@ -407,12 +407,17 @@ export async function resetUI(
  * Clears file content, titles, and reading progress
  * @public
  */
-export function resetVars() {
+export function resetVars(preserveContentChild = null) {
     CONFIG.VARS.reset();
     CONFIG.RUNTIME_VARS.STORE_PREV_WINDOW_WIDTH = window.innerWidth;
 
     setTitle();
-    CONFIG.DOM_ELEMENT.CONTENT_CONTAINER.innerHTML = "";
+    // Moving an iframe destroys its browsing context. For a validated publication
+    // stage promoted in place, remove just the prior book's siblings.
+    const content = CONFIG.DOM_ELEMENT.CONTENT_CONTAINER;
+    if (preserveContentChild?.parentNode === content) {
+        for (const child of Array.from(content.childNodes)) if (child !== preserveContentChild) child.remove();
+    } else content.replaceChildren();
     CONFIG.DOM_ELEMENT.TOC_CONTAINER.innerHTML = "";
     CONFIG.DOM_ELEMENT.PROGRESS_TITLE.innerHTML = "";
     CONFIG.DOM_ELEMENT.PROGRESS_CONTENT.innerHTML = "";

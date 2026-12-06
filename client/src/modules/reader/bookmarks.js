@@ -98,6 +98,7 @@ function chapterEntries(epub) {
     });
 }
 function visibleAnchor() {
+    if (CONFIG.VARS.EPUB_SESSION?.isOriginal) return CONFIG.VARS.EPUB_SESSION.visibleAnchor();
     // The panel is fixed in the viewport, so opening or focusing it doesn't
     // scroll the book away from the passage the reader was on.
     for (const element of CONFIG.DOM_ELEMENT.CONTENT_CONTAINER.children) {

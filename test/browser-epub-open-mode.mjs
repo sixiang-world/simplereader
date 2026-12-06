@@ -174,7 +174,7 @@ await withBrowserTest(async ({ browser, productionURL }) => {
             return post.call(this, request, ...rest);
         };
     });
-    const url = productionURL + '/reader/?ui_language=en&auto_open_last_book=false';
+    const url = productionURL + '/reader/?ui_language=en&auto_open_last_book=false&epub_original_layout=false';
     try {
         await boot(page, url);
         await options(page, false, false);
@@ -195,7 +195,7 @@ await withBrowserTest(async ({ browser, productionURL }) => {
         await addBookmark(page);
         const fromWhole = JSON.parse(await field(page, id, 'bookmarks'));
         assert.equal(fromWhole[0].position.path, 'OPS/b.xhtml');
-        console.log('Default is actual whole-book loading; whole-mode links, non-spine footnote, progress and bookmark work');
+        console.log('Comfort layout defaults to actual whole-book loading; whole-mode links, non-spine footnote, progress and bookmark work');
 
         await options(page, true, false);
         assert.equal(await page.locator('.epub-chapter-nav').count(), 0, 'setting must not remount an open book');

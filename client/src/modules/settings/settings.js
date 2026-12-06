@@ -193,6 +193,12 @@ const settings = {
             }
         }
 
+        // Before publication layout existed, a saved chapter preference was a deliberate
+        // choice between two comfort renderers. Preserve it until this reader opts in.
+        if (localStorage.getItem("epub_original_layout") === null && localStorage.getItem("epub_chapter_mode") !== null) {
+            this.values.epub_original_layout = false;
+        }
+
         // Preset override via ?scheme= URL parameter.
         //
         // Runs BEFORE parseURLSettings() so individual URL params (?key=value)
@@ -242,6 +248,9 @@ const settings = {
 
         // Special case: ui_language URL override also needs to activate the language live
         const urlParams = new URLSearchParams(window.location.search);
+        if (urlParams.has("epub_chapter_mode") && !urlParams.has("epub_original_layout")) {
+            this.values.epub_original_layout = false;
+        }
         if (urlParams.has("ui_language")) {
             this.respectUserLangSetting = true;
             // If "auto", resolve to the actual browser language; CSS only knows "zh"/"en".

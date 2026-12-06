@@ -11,10 +11,14 @@
 import { Logger } from "../../../../shared/utils/logger.js";
 import { CONST_PAGINATION } from "../../config/constants.js";
 import { resolveEpubHref } from "../../../../shared/core/file/epub-path.js";
-import { serializeEpubSvg } from "../../../../shared/core/file/epub-dom.js";
+import { getEpubImageDimensions, serializeEpubSvg } from "../../../../shared/core/file/epub-dom.js";
 import { isNumberedChineseHeading } from "../../../../shared/core/text/regex-rules.js";
 import { sourceSignature } from "../../../../shared/core/text/source-position.js";
 import { epubLimits, guardedEpubArchive, checkEpubAbort, checkEpubDocument, epubLimit, rethrowEpubControlError } from "../../../../shared/core/file/epub-budget.js";
+
+const INLINE_TAGS = new Set(["em", "strong", "a", "b", "i", "u", "sub", "sup", "small",
+    "mark", "span", "ruby", "rt", "rp", "rb", "rtc"]);
+
 
 /**
  * @class EpubConverter
@@ -617,47 +621,70 @@ export class EpubConverter {
         }
     }
 
-    /**
-     * Render a standalone <img> or <figure> as a block element with an
-     * inlined data: URL. Returns null when the image cannot be inlined.
-     * @param {Element} node - The <img> or <figure> element
-     * @param {Object|null} imageRegistry - src → data URL map
-     * @returns {string|null}
-     */
+    /** Preserve order and grouping without passing through the author's layout CSS. */
     static #extractImageBlock(node, imageRegistry) {
-        const tag = node.tagName?.toLowerCase();
-        if (tag === "img") {
-            return this.#renderInlineImage(node, imageRegistry) || null;
-        }
-        if (tag === "figure") {
-            let imgHtml = "";
-            let captionHtml = "";
-            // Use querySelectorAll to capture imgs at any nesting depth
-            // (e.g. <figure><figure><img/></figure></figure>).
-            for (const img of node.querySelectorAll("img")) {
-                imgHtml += this.#renderInlineImage(img, imageRegistry) || "";
+        const tag = node.tagName.toLowerCase();
+        if (tag === "img") return this.#renderInlineImage(node, imageRegistry);
+        if (tag === "svg") return this.#renderSvgImage(node);
+        if (tag !== "figure") return "";
+
+        const children = (parent) => {
+            let html = "";
+            for (const child of parent.childNodes) {
+                if (child.nodeType === Node.TEXT_NODE) {
+                    html += this.#escapeHtml(child.textContent);
+                    continue;
+                }
+                if (child.nodeType !== Node.ELEMENT_NODE) continue;
+                const childTag = child.tagName.toLowerCase();
+                if (["script", "style", "noscript"].includes(childTag)) continue;
+                if (["figure", "svg", "img"].includes(childTag)) {
+                    html += this.#extractImageBlock(child, imageRegistry);
+                } else if (childTag === "figcaption" || childTag === "p") {
+                    html += `<${childTag}>${this.#extractInlineHtml(child, imageRegistry)}</${childTag}>`;
+                } else if (child.querySelector("figure, figcaption, p")) {
+                    // Flatten wrappers but retain ordered figure content below them.
+                    html += children(child);
+                } else {
+                    html += this.#extractInlineElement(child, imageRegistry);
+                }
             }
-            // Use querySelectorAll to capture figcaption at any nesting depth
-            // (e.g. <figure><figure><figcaption>...</figcaption></figure></figure>).
-            for (const cap of node.querySelectorAll("figcaption")) {
-                captionHtml = this.#extractInlineHtml(cap, imageRegistry);
-                break; // Take the first figcaption
+            return html;
+        };
+        const content = children(node).trim();
+        return content ? `<figure>${content}</figure>` : "";
+    }
+
+    static #imageDimensionsAttribute(node) {
+        const dimensions = getEpubImageDimensions(node);
+        return dimensions.length ? ` style="${dimensions.join(";")}"` : "";
+    }
+
+    static #renderSvgImage(node) {
+        const dataUrl = this.#serializeSvgToDataUrl(node);
+        if (!dataUrl) return '<span class="epub-image-missing">[SVG 图形过大]</span>';
+        const alt = node.getAttribute("aria-label") ?? node.querySelector(":scope > title")?.textContent ?? "SVG graphic";
+        return `<img src="${dataUrl}" alt="${this.#escapeHtml(alt)}"${this.#imageDimensionsAttribute(node)}>`;
+    }
+
+    /** True only if the paragraph contains images but no text outside them. */
+    static #isImageParagraph(node) {
+        const children = (parent) => {
+            for (const child of parent.childNodes) {
+                if (child.nodeType === Node.TEXT_NODE && child.textContent.trim()) return false;
+                if (child.nodeType !== Node.ELEMENT_NODE) continue;
+                const tag = child.tagName.toLowerCase();
+                if (["img", "svg", "script", "style", "noscript"].includes(tag)) continue;
+                if (!children(child)) return false;
             }
-            if (!imgHtml) return null;
-            const caption = captionHtml ? `<figcaption>${captionHtml}</figcaption>` : "";
-            return `<figure>${imgHtml}${caption}</figure>`;
-        }
-        if (tag === "svg") {
-            const dataUrl = this.#serializeSvgToDataUrl(node);
-            if (dataUrl) return `<img src="${dataUrl}" alt="SVG graphic">`;
-            return `<span class="epub-image-missing">[SVG 图形过大]</span>`;
-        }
-        return null;
+            return true;
+        };
+        return !!node.querySelector("img, svg") && children(node);
     }
 
     /**
      * Render a single <img> with an inlined data: URL, keeping only safe
-     * attributes (src, alt, title). Returns a dashed placeholder span
+     * attributes (src, alt, title, bounded dimensions). Returns a dashed placeholder span
      * (`<span class="epub-image-missing">`) when the image cannot be
      * inlined (missing file, unsupported format, external URL blocked).
      * @param {Element} img
@@ -689,7 +716,7 @@ export class EpubConverter {
         if (alt !== null) html += ` alt="${this.#escapeHtml(alt)}"`;
         const title = img.getAttribute("title");
         if (title !== null) html += ` title="${this.#escapeHtml(title)}"`;
-        html += ">";
+        html += this.#imageDimensionsAttribute(img) + ">";
         return html;
     }
 
@@ -910,23 +937,28 @@ export class EpubConverter {
     /**
      * Parse a spine document once for resource discovery and block processing.
      * @param {string} xhtml - The XHTML content
-     * @returns {Document}
+     * @returns {Document|DocumentFragment}
      */
     static #parseXhtml(xhtml) {
-        // Parse as XHTML, fallback to HTML if it fails
-        let doc;
         try {
-            doc = new DOMParser().parseFromString(xhtml, "application/xhtml+xml");
-            // Check for parse errors
-            const parseError = doc.querySelector("parsererror");
-            if (parseError) {
-                doc = new DOMParser().parseFromString(xhtml, "text/html");
-            }
+            const xml = new DOMParser().parseFromString(xhtml, "application/xhtml+xml");
+            if (!xml.querySelector("parsererror")) return xml;
         } catch {
-            doc = new DOMParser().parseFromString(xhtml, "text/html");
+            // Publisher documents are sometimes HTML rather than well-formed XHTML.
         }
-
-        return doc;
+        // The Node adapter has no browsing context or network-capable DOM.
+        if (typeof document === "undefined") return new DOMParser().parseFromString(xhtml, "text/html");
+        // Browser HTML parsing stays in the inert template contents document,
+        // including while normalizing the fragment into a synthetic body.
+        const template = document.createElement("template");
+        template.innerHTML = xhtml;
+        const body = template.content.ownerDocument.createElement("body");
+        for (const child of [...template.content.childNodes]) {
+            if (["base", "link", "meta", "title"].includes(child.localName)) child.remove();
+            else body.appendChild(child);
+        }
+        template.content.appendChild(body);
+        return template.content;
     }
 
     static #processXhtml(doc, lineOffset, filePath, fragmentToLine, imageRegistry = null, footnoteMap = null) {
@@ -963,10 +995,8 @@ export class EpubConverter {
                 }
             }
 
-            // Standalone images: emit an image block even though the
-            // element has no text content (must run before the empty
-            // element guard below).
-            if (tag === "img" || tag === "figure" || tag === "svg") {
+            // Standalone illustrations occupy their own reader blocks.
+            if (["img", "figure", "svg"].includes(tag)) {
                 const lineNumber = lineOffset + elements.length;
                 const content = this.#extractImageBlock(node, imageRegistry);
                 if (content) {
@@ -992,7 +1022,7 @@ export class EpubConverter {
 
             // Skip empty elements, but keep containers that hold images
             // (e.g. <p><img/></p> has no textContent but must render).
-            if (!textContent && tag !== "br" && tag !== "hr" && !node.querySelector("img")) continue;
+            if (!textContent && tag !== "br" && tag !== "hr" && !node.querySelector("img, svg")) continue;
 
             // Skip non-content elements
             if (["script", "style"].includes(tag)) continue;
@@ -1107,11 +1137,15 @@ export class EpubConverter {
                 const splitHeading = /[。！？]$/.test(beforeHeading) && isNumberedChineseHeading(trailingHeading);
                 const content = splitHeading ? this.#escapeHtml(beforeHeading) : this.#extractInlineHtml(node, imageRegistry);
                 if (content.trim()) {
+                    // Keep the existing paragraph record/locator and pagination
+                    // weight; only use illustration layout for image-only prose.
+                    const illustration = tag === "p" && this.#isImageParagraph(node);
                     elements.push({
                         type: "paragraph",
                         tag: "p",
                         content,
                         charCount: splitHeading ? beforeHeading.length : textContent.length,
+                        ...(illustration ? { className: "epub-image-block" } : {}),
                         lineNumber,
                         elementType: "p",
                         source: "epub",
@@ -1297,6 +1331,8 @@ export class EpubConverter {
         };
 
         let html = "<table>";
+        const caption = node.querySelector(":scope > caption");
+        if (caption) html += `<caption>${this.#extractInlineHtml(caption, imageRegistry)}</caption>`;
         for (const section of node.querySelectorAll(":scope > thead, :scope > tbody, :scope > tfoot")) {
             const sectionTag = section.tagName.toLowerCase();
             html += `<${sectionTag}>`;
@@ -1332,7 +1368,7 @@ export class EpubConverter {
                     if (childTag === "ul" || childTag === "ol") {
                         html += this.#extractListHtml(child, imageRegistry);
                     } else {
-                        html += this.#extractInlineHtml(child, imageRegistry);
+                        html += this.#extractInlineElement(child, imageRegistry);
                     }
                 }
             }
@@ -1348,53 +1384,23 @@ export class EpubConverter {
      * @returns {string} HTML string
      */
     static #extractInlineHtml(node, imageRegistry = null) {
-        // Guard: if an <img> is passed directly (e.g. from #extractListHtml
-        // iterating li children, or #extractTableHtml on a cell containing
-        // only an img), render it inline. img is a void element with no
-        // childNodes, so without this guard the function returns empty.
-        if (node.nodeType === Node.ELEMENT_NODE && node.tagName?.toLowerCase() === "img") {
-            return this.#renderInlineImage(node, imageRegistry);
-        }
-        const allowedTags = new Set(["em", "strong", "a", "b", "i", "u", "sub", "sup", "small", "mark", "span", "br"]);
-
+        const tag = node.tagName?.toLowerCase();
+        if (tag === "img") return this.#renderInlineImage(node, imageRegistry);
+        if (tag === "svg") return this.#renderSvgImage(node);
         let html = "";
         for (const child of node.childNodes) {
-            if (child.nodeType === Node.TEXT_NODE) {
-                html += this.#escapeHtml(child.textContent);
-            } else if (child.nodeType === Node.ELEMENT_NODE) {
-                const tag = child.tagName.toLowerCase();
-
-                // Inline image: substitute with an inlined data: URL when
-                // available, otherwise drop it (no broken-image placeholder).
-                if (tag === "img") {
-                    const imgHtml = this.#renderInlineImage(child, imageRegistry);
-                    if (imgHtml) html += imgHtml;
-                    continue;
-                }
-                if (tag === "svg") {
-                    const svgUrl = this.#serializeSvgToDataUrl(child);
-                    if (svgUrl) html += `<img src="${svgUrl}" alt="SVG graphic">`;
-                    else html += `<span class="epub-image-missing">[SVG]</span>`;
-                    continue;
-                }
-
-                // Handle <br>
-                if (tag === "br") {
-                    html += "<br>";
-                    continue;
-                }
-
-                if (allowedTags.has(tag)) {
-                    // Preserve the tag with safe attributes
-                    const attrs = this.#getSafeAttributes(child);
-                    html += `<${tag}${attrs}>${this.#extractInlineHtml(child, imageRegistry)}</${tag}>`;
-                } else {
-                    // For non-allowed tags, just extract their text content
-                    html += this.#extractInlineHtml(child, imageRegistry);
-                }
-            }
+            if (child.nodeType === Node.TEXT_NODE) html += this.#escapeHtml(child.textContent);
+            else if (child.nodeType === Node.ELEMENT_NODE) html += this.#extractInlineElement(child, imageRegistry);
         }
         return html;
+    }
+
+    static #extractInlineElement(node, imageRegistry) {
+        const tag = node.tagName.toLowerCase();
+        if (["script", "style", "noscript"].includes(tag)) return "";
+        if (tag === "br") return "<br>";
+        const html = this.#extractInlineHtml(node, imageRegistry);
+        return INLINE_TAGS.has(tag) ? `<${tag}${this.#getSafeAttributes(node)}>${html}</${tag}>` : html;
     }
 
     /**

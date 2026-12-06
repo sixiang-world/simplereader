@@ -124,6 +124,9 @@ table[data-source="epub"] {
     color: var(--fontColor);
     line-height: var(--p_lineHeight);
 }
+table[data-source="epub"] caption {
+    margin-block-end: 0.5em;
+}
 table[data-source="epub"] th,
 table[data-source="epub"] td {
     border: 1px solid var(--mainColor_inactive);
@@ -142,9 +145,10 @@ table[data-source="epub"] th {
 }
 .epub-image-block img {
     max-width: 100%;
-    max-height: 80vh;
+    max-height: none;
     width: auto;
     height: auto;
+    object-fit: contain;
     display: block;
     margin: 0 auto;
     border-radius: 2px;
@@ -171,7 +175,7 @@ table[data-source="epub"] th {
     margin: 0;
 }
 .epub-image-block figcaption {
-    margin-top: 0.5em;
+    margin-block: 0.5em;
     font-size: var(--p_fontSize);
     line-height: var(--p_lineHeight);
     color: var(--fontColor_secondary, var(--fontColor));

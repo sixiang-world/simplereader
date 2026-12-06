@@ -1,3 +1,4 @@
+import { getEpubImageDimensions } from "../../../../shared/core/file/epub-dom.js";
 import { isEpubImageURL } from "../epub/epub-image-urls.js";
 /**
  * @fileoverview TextProcessorDOM module for handling DOM-related text processing tasks.
@@ -326,11 +327,11 @@ export class TextProcessorDOM {
         if (html == null) return "";
         const allowedTags = new Set([
             "em", "strong", "b", "i", "u", "a", "span", "small", "sub", "sup", "mark", "br",
-            "code", "kbd", "samp",
+            "code", "kbd", "samp", "ruby", "rt", "rp", "rb", "rtc",
             "ul", "ol", "li",
             "blockquote",
             "pre",
-            "table", "thead", "tbody", "tfoot", "tr", "th", "td",
+            "table", "caption", "thead", "tbody", "tfoot", "tr", "th", "td",
             "h1", "h2", "h3", "h4", "h5", "h6", "p",
             "img", "figure", "figcaption",
         ]);
@@ -451,6 +452,7 @@ export class TextProcessorDOM {
             // strict regex so CSS injection (url(), expression(), javascript:)
             // is impossible.
             const styleAttr = node.getAttribute("style");
+            const safeDecls = tag === "img" ? getEpubImageDimensions(node) : [];
             if (styleAttr) {
                 const SAFE_STYLE_PROPS = {
                     "text-align": /^(left|center|right|justify)$/,
@@ -460,7 +462,6 @@ export class TextProcessorDOM {
                     "margin-left": /^-?\d+(\.\d+)?(px|em|rem|%)$/,
                     "margin-right": /^-?\d+(\.\d+)?(px|em|rem|%)$/,
                 };
-                const safeDecls = [];
                 for (const decl of styleAttr.split(";")) {
                     const colonIdx = decl.indexOf(":");
                     if (colonIdx < 0) continue;
@@ -471,10 +472,8 @@ export class TextProcessorDOM {
                         safeDecls.push(prop + ":" + val);
                     }
                 }
-                if (safeDecls.length > 0) {
-                    el.setAttribute("style", safeDecls.join(";"));
-                }
             }
+            if (safeDecls.length > 0) el.setAttribute("style", safeDecls.join(";"));
             for (const child of node.childNodes) {
                 const cleaned = cleanNode(child);
                 if (cleaned) el.appendChild(cleaned);

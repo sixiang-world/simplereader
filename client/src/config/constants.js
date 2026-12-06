@@ -67,6 +67,8 @@ export const CONST_CONFIG = {
     LOG_MODE_UI_ENABLED: false,
     SHOW_LINE_NUMBERS: false,
     SHOW_LINE_NUMBERS_DEFAULT: false,
+    EPUB_ORIGINAL_LAYOUT: true,
+    EPUB_ORIGINAL_LAYOUT_DEFAULT: true,
     EPUB_CHAPTER_MODE: false,
     EPUB_CHAPTER_MODE_DEFAULT: false,
     // Traditional → Simplified Chinese conversion (see client/src/core/t2s.js)
@@ -116,7 +118,7 @@ export const CONST_FILE = Object.freeze({
     // v1 -> v2: images now inlined as data: URLs in htmlLines (EPUB image
     // rendering, Phase 1). Old cached conversions lack images and must be
     // re-converted.
-    EPUB_CONVERTER_VERSION: 5,
+    EPUB_CONVERTER_VERSION: 6,
     SUPPORTED_FILE_EXT,
     EXT_REGEX: FILE_EXTENSION_REGEX,
     SUPPORTED_FILE_TYPE: "text/plain",

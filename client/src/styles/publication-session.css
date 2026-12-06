@@ -1,0 +1,51 @@
+/* The reading column determines the viewport; the publication owns everything
+   inside it. Keep the application's fixed navigation clear of the last line. */
+#content[data-epub-layout="original"] {
+    column-count: auto;
+    overflow: hidden;
+    padding-block: 0 clamp(3rem, 6vh, 4.5rem);
+    padding-inline: max(0px, calc((100% - var(--sidebar-splitview-content-inner-width, 100%)) / 2));
+    background-image: none;
+}
+.epub-publication-stage {
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    min-width: 0;
+}
+.epub-publication-stage[data-staging] {
+    position: fixed;
+    visibility: hidden;
+    inset: 0;
+    pointer-events: none;
+    z-index: -1;
+}
+
+.epub-reference-dialog {
+    border: 1px solid var(--borderColor);
+    border-radius: 0.85rem;
+    background: var(--bgColor);
+    padding: 0.75rem;
+    width: min(52rem, 90vw);
+    height: min(38rem, 76dvh);
+    color: var(--fontColor);
+}
+.epub-reference-dialog[open] {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+}
+.epub-reference-dialog::backdrop {
+    background: rgb(0 0 0 / 45%);
+}
+.epub-reference-dialog > button {
+    align-self: flex-end;
+    font: inherit;
+    border-radius: 0.4rem;
+    padding: 0.35rem 0.7rem;
+    cursor: pointer;
+}
+.epub-reference-content {
+    flex: 1;
+    min-height: 0;
+}

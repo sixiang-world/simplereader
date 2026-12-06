@@ -157,6 +157,7 @@ export const search = {
      * Clear the current search highlight
      */
     clearHighlight() {
+        CONFIG.VARS.EPUB_SESSION?.clearHighlight?.();
         if (currentHighlight) {
             for (const mark of currentHighlight.querySelectorAll("mark[data-search-highlight]")) {
                 mark.replaceWith(document.createTextNode(mark.textContent));
@@ -326,6 +327,8 @@ async function doSearch(down = true) {
                 return;
             }
             matchedLine = landed.line;
+        } else if (epub?.isOriginal) {
+            epub.seekLine(matchedLine);
         } else {
             const { reader } = await import("./reader.js");
             if (!isCurrent()) return;
@@ -334,7 +337,8 @@ async function doSearch(down = true) {
             CONFIG.DOM_ELEMENT.GET_LINE(lineNumber)?.scrollIntoView({ behavior: "instant", block: "start" });
         }
         if (!stillOpen()) return;
-        highlightLine(matchedLine, ranges, project(CONFIG.VARS.FILE_CONTENT_CHUNKS[matchedLine], template));
+        if (epub?.isOriginal) epub.highlight(matchedLine,ranges);
+        else highlightLine(matchedLine, ranges, project(CONFIG.VARS.FILE_CONTENT_CHUNKS[matchedLine], template));
         setHistory(CONFIG.VARS.BOOK_ID, matchedLine);
         searchStartLine = matchedLine;
         searchChunks = CONFIG.VARS.FILE_CONTENT_CHUNKS;

@@ -25,9 +25,13 @@ This project is based on [henryxrl/SimpleTextReader](https://github.com/henryxrl
 
 ![Main UI](assets/0_intro_en.png)
 
-### Chapter-based EPUB reading
+### Publisher layout and reader layout for EPUB
 
-The web reader loads the current chapter and its images on demand. Chapter links and the table of contents can jump to a passage. Notes outside the reading order load when opened, without changing reading progress. The migration keeps the original EPUB and any old whole-book line for older readers. Full-text search can cross chapters in both directions without loading images in chapters it only scans.
+In **Settings → Reader UI → Main Content**, choose **Use publisher layout for EPUB**. Reopen the EPUB to apply the change. There is no need to import it again.
+
+- **Publisher layout** uses the book’s styles and bundled assets to preserve its typography, illustration sizes, and layout. Fixed pages scale to the author’s canvas. Facing pages appear together when both the book and the window allow it; otherwise the reader shows a single page. Book scripts do not run, remote assets are not fetched automatically, and encrypted text is not supported.
+- **Reader layout** uses SimpleReader’s theme, font sizing, paragraph settings, and character conversion. With publisher layout off, **Open EPUB chapter by chapter** loads only the current chapter instead of the whole book. Switch back to reader layout for footnote pop-ups or if publisher layout cannot open a book.
+- **See a larger illustration**: use the magnifying-glass button where it appears on the image. Choose **Fit to screen** or **Actual size**, or zoom manually. Press Enter on a focused image to open it, and Esc to return to reading. To zoom an entire fixed-layout page, focus the page and press `+` or `-`. Press `0` to fit it again.
 
 ### TXT and log resume
 
@@ -100,8 +104,8 @@ Enhancements from [cataerogong/SimpleTextReader](https://github.com/cataerogong/
 
 Added by this repository (sixiang-world):
 
-1. **EPUB Format Support**: JSZip decompression + OPF parsing + XHTML-to-structure conversion, feeding EPUB content into the existing TXT rendering pipeline. All TXT reading features (pagination, TOC, dark mode, fonts, bookshelf, progress) work automatically for EPUB files.
-2. **EPUB Chapter-Based Pagination**: Spine-based chapter-level pagination replacing single-page rendering.
+1. **EPUB Format Support**: Publisher layout uses documents, styles, and assets bundled in the book; reader layout adapts its content to SimpleReader’s reading settings. Both preserve the original file.
+2. **EPUB Reading Order**: Follows the book’s declared reading order. Reader layout can open the whole book or one chapter at a time.
 3. **EPUB TOC Mapping**: NCX/TOC entries mapped to line numbers for sidebar chapter navigation.
 4. **EPUB Bookshelf Persistence**: EPUB files saved to bookshelf with progress restore on reopen.
 5. **EPUB Language Detection**: Automatic language detection with UI language switching.

@@ -427,6 +427,16 @@ const SETTINGS_SCHEMA = [
         persist: true,
     },
     {
+        key: "epub_original_layout",
+        type: "checkbox",
+        tab: "reader",
+        label: "setting_epub_original_layout",
+        note: true,
+        bind: "CONFIG.CONST_CONFIG.EPUB_ORIGINAL_LAYOUT",
+        default: CONFIG.CONST_CONFIG.EPUB_ORIGINAL_LAYOUT_DEFAULT,
+        persist: true,
+    },
+    {
         key: "epub_chapter_mode",
         type: "checkbox",
         tab: "reader",
@@ -575,7 +585,7 @@ const MENU_SCHEMA = [
             {
                 section: "setting_separator_main_content",
                 order: 2,
-                items: ["main_content_width", "show_content_boundary_lines", "epub_chapter_mode"],
+                items: ["main_content_width", "show_content_boundary_lines", "epub_original_layout", "epub_chapter_mode"],
             },
             {
                 section: "setting_separator_pagination",
