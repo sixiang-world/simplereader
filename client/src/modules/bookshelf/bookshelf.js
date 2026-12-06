@@ -80,6 +80,31 @@ function positionBookInfoMenu(menu, button) {
     menu.style.top = `${clamp(top, maxTop)}px`;
 }
 
+function updateBookInfoOnShelfScroll(list) {
+    const button = list.querySelector(".bookinfo-menu-btn[aria-expanded=true]");
+    const menu = button && document.getElementById(button.getAttribute("aria-controls"));
+    if (!menu) return;
+
+    // Native keyboard focus can scroll the shelf just as Enter opens details.
+    // Follow the opener while it is visible instead of dismissing on any scroll.
+    const bounds = list.getBoundingClientRect();
+    const anchor = button.getBoundingClientRect();
+    const viewport = document.documentElement;
+    if (anchor.bottom > Math.max(0, bounds.top) &&
+        anchor.top < Math.min(viewport.clientHeight, bounds.bottom) &&
+        anchor.right > Math.max(0, bounds.left) &&
+        anchor.left < Math.min(viewport.clientWidth, bounds.right)) {
+        positionBookInfoMenu(menu, button);
+        return;
+    }
+
+    // If the detail region owned focus, keep focus in the same book's controls
+    // without undoing the user's shelf scroll.
+    const restoreFocus = menu.contains(document.activeElement);
+    closeBookInfoMenus();
+    if (restoreFocus) button.focus({ preventScroll: true });
+}
+
 /**
  * Main bookshelf object containing all functionality
  * @private
@@ -1457,9 +1482,9 @@ export const bookshelf = {
                 list.stop(true, false).animate({ scrollTop: list[0].scrollHeight - list[0].offsetHeight }, list[0].scrollHeight / 10);
             });
 
-            $(".booklist").on("scroll", () => {
+            $(".booklist").on("scroll", (event) => {
                 defineScrollBtns();
-                closeBookInfoMenus();
+                updateBookInfoOnShelfScroll(event.currentTarget);
             });
 
             $(".booklist").on("contentchange", async (e) => {
