@@ -85,7 +85,7 @@ function overlay(doc, ranges) {
     };
 }
 
-export function paintSearchHit(doc, nodes, [start, end], spacedAlts = false) {
+function locateHit(doc, nodes, [start, end], spacedAlts) {
     const ranges = [], images = [], pieces = [];
     let offset = 0;
     for (const node of nodes) {
@@ -93,6 +93,15 @@ export function paintSearchHit(doc, nodes, [start, end], spacedAlts = false) {
         if (!isText && spacedAlts) offset++;
         const length = isText ? node.length : (node.getAttribute("alt") || "").length;
         if (offset < end && offset + length > start && length) {
+            const element = isText ? node.parentElement : node;
+            const win = doc.defaultView;
+            // A legal CSS visibility override on a descendant still counts.
+            // Geometry alone does not exclude visibility:hidden.
+            if (!element || win.getComputedStyle(element).visibility !== "visible") return null;
+            for (let parent = element; parent; parent = parent.parentElement) {
+                const style = win.getComputedStyle(parent);
+                if (style.display === "none" || style.contentVisibility === "hidden") return null;
+            }
             if (isText) {
                 const range = doc.createRange();
                 range.setStart(node, Math.max(0, start - offset));
@@ -108,7 +117,17 @@ export function paintSearchHit(doc, nodes, [start, end], spacedAlts = false) {
         if (offset >= end) break;
     }
     const first = pieces.find(piece => usefulRect(piece));
-    if (!first) return null;
+    return first ? { first, pieces, ranges, images } : null;
+}
+
+export function isSearchHitVisible(doc, nodes, offsets) {
+    return locateHit(doc, nodes, offsets, false) !== null;
+}
+
+export function paintSearchHit(doc, nodes, offsets, spacedAlts = false) {
+    const hit = locateHit(doc, nodes, offsets, spacedAlts);
+    if (!hit) return null;
+    const { first, pieces, ranges, images } = hit;
     const readHit = () => {
         const head = usefulRect(first);
         if (!head) return null;

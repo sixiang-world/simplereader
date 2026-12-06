@@ -212,7 +212,7 @@ async function doSearch(down = true) {
     const chunks = CONFIG.VARS.FILE_CONTENT_CHUNKS;
     const epub = CONFIG.VARS.EPUB_SESSION;
     const originChapter = epub?.index;
-    const navigation = epub?.navigationSignal;
+    let navigation = epub?.navigationSignal;
     const query = JSON.stringify([pattern, useRegex]);
     if (chunks !== searchChunks || query !== searchQuery) {
         searchStartLine = -1;
@@ -228,7 +228,12 @@ async function doSearch(down = true) {
         if (stillOpen()) setSearchStatus("cancelled");
         controller.abort();
     };
-    navigation?.addEventListener("abort", cancelNavigation, { once: true });
+    function watchNavigation(next) {
+        navigation?.removeEventListener("abort", cancelNavigation);
+        navigation = next;
+        navigation?.addEventListener("abort", cancelNavigation, { once: true });
+    }
+    watchNavigation(navigation);
     epub?.signal.addEventListener("abort", cancelNavigation, { once: true });
     const template = document.createElement("template");
     const step = down ? 1 : -1;
@@ -241,6 +246,7 @@ async function doSearch(down = true) {
     signal.addEventListener("abort", abort, { once: true });
 
     async function matchBatch(lines) {
+        worker ??= new Worker(new URL("./search-worker.js", import.meta.url), { type: "module" });
         const answer = await new Promise(resolve => {
             const timer = setTimeout(() => {
                 if (isCurrent()) setSearchStatus("timeout");
@@ -257,7 +263,8 @@ async function doSearch(down = true) {
         return answer;
     }
 
-    async function scan(content, start, stop) {
+    let matchError;
+    async function scan(content, start, stop, visible = false) {
         let lineNumber = start;
         while (lineNumber !== stop && isCurrent()) {
             const lines = [];
@@ -265,18 +272,33 @@ async function doSearch(down = true) {
                 const text = project(content[lineNumber], template);
                 if (text) lines.push({ lineNumber, text });
             }
-            if (!lines.length) continue;
-            const answer = await matchBatch(lines);
-            if (answer.error || answer.result) return answer;
+            let remaining = lines;
+            while (remaining.length && isCurrent()) {
+                const answer = await matchBatch(remaining);
+                if (answer.error) { matchError = answer.error; return answer; }
+                if (!answer.result) break;
+                if (!visible) return answer;
+                const { lineNumber: match, ranges } = answer.result;
+                const visibleRanges = epub.visibleSearchRanges(content[match], ranges);
+                if (visibleRanges.length) return { result: { lineNumber: match, ranges: visibleRanges } };
+                // This candidate cannot be drawn. Keep searching the remainder
+                // of the same batch, then the next batch, at most one pass.
+                const found = remaining.findIndex(line => line.lineNumber === match);
+                if (found < 0) { matchError = "failed"; return { error: matchError }; }
+                remaining = remaining.slice(found + 1);
+            }
         }
         return {};
     }
 
     try {
         if (!chunks.length) { setSearchStatus("empty"); return; }
-        const adjacent = lastMatch ? lastMatch.occurrence + step : -1;
-        const cached = Boolean(lastMatch && adjacent >= 0 && adjacent < lastMatch.ranges.length);
-        if (!cached) worker = new Worker(new URL("./search-worker.js", import.meta.url), { type: "module" });
+        const sameLineRanges = lastMatch && epub?.isOriginal ?
+            epub.visibleSearchRanges(chunks[searchStartLine], lastMatch.ranges) : lastMatch?.ranges;
+        const previous = lastMatch?.ranges[lastMatch.occurrence]?.[0];
+        const adjacent = down ? sameLineRanges?.findIndex(([offset]) => offset > previous) :
+            sameLineRanges?.findLastIndex(([offset]) => offset < previous);
+        const cached = adjacent >= 0;
         if (!cached && useRegex) {
             // Validate once in the Worker, even if no incoming line contains text.
             const checked = await matchBatch([]);
@@ -288,8 +310,10 @@ async function doSearch(down = true) {
         let source = chunks;
         let index = originChapter;
         let partial = false;
-        let answer = cached ? { result: { lineNumber: searchStartLine, ranges: lastMatch.ranges } } :
-            await scan(chunks, searchStartLine < 0 ? start : searchStartLine + step, limit);
+        let answer = cached ? { result: { lineNumber: searchStartLine, ranges: sameLineRanges } } :
+            await scan(chunks, searchStartLine < 0 ? start : searchStartLine + step, limit, epub?.isOriginal);
+        let staged = null;
+        let stagedFinish = null;
         if (epub) {
             for (let offset = 1; offset < epub.chapters.length && !answer.result && !answer.error && isCurrent(); offset++) {
                 index = (originChapter + step * offset + epub.chapters.length) % epub.chapters.length;
@@ -302,21 +326,53 @@ async function doSearch(down = true) {
                     continue;
                 }
                 answer = await scan(source, down ? 0 : source.length - 1, down ? source.length : -1);
+                if (!epub.isOriginal || !answer.result) continue;
+                const candidate = answer.result;
+                const finish = beginReadingJump();
+                navigation.removeEventListener("abort", cancelNavigation);
+                const result = await epub.showSearchResult(index, {
+                    guard: signal, navigation,
+                    findHit: async visible => {
+                        // Re-bind once staging has advanced its navigation signal.
+                        watchNavigation(epub.navigationSignal);
+                        const anchor = source[candidate.lineNumber]?.sourcePosition;
+                        const text = project(source[candidate.lineNumber], template);
+                        const line = verifyLine(visible, anchor, text, template);
+                        if (line >= 0) {
+                            const ranges = epub.visibleSearchRanges(visible[line], candidate.ranges);
+                            if (ranges.length) return { lineNumber: line, ranges };
+                        }
+                        const found = await scan(visible, line < 0 ? (down ? 0 : visible.length - 1) : line + step,
+                            down ? visible.length : -1, true);
+                        return found.result;
+                    },
+                });
+                if (!stillOpen()) return;
+                if (!result) { setSearchStatus("cancelled"); return; }
+                if (result.skipped) {
+                    answer = matchError ? { error: matchError } : {};
+                    continue;
+                }
+                staged = result;
+                stagedFinish = finish;
+                answer = { result: result.hit };
             }
         }
         if (!answer.result && !answer.error && searchStartLine >= 0 && isCurrent()) {
             index = originChapter;
             source = chunks;
-            answer = await scan(chunks, start, searchStartLine + step);
+            answer = await scan(chunks, start, searchStartLine + step, epub?.isOriginal);
         }
-        if (!isCurrent()) return;
+        if (staged ? !stillOpen() : !isCurrent()) return;
         if (answer.error) { setSearchStatus(answer.error); return; }
         if (!answer.result) { setSearchStatus(partial ? "partial" : "empty"); return; }
         const { lineNumber, ranges } = answer.result;
         const occurrence = cached ? adjacent : down ? 0 : ranges.length - 1;
-        const finishJump = beginReadingJump();
+        const finishJump = stagedFinish || beginReadingJump();
         let matchedLine = lineNumber;
-        if (epub && index !== originChapter) {
+        if (staged) {
+            if (epub.index !== index || staged.chunks !== CONFIG.VARS.FILE_CONTENT_CHUNKS) return;
+        } else if (epub && index !== originChapter) {
             // Unbind only the pre-search chapter signal before our intentional
             // navigation; the compositor still guards against newer navigation.
             navigation.removeEventListener("abort", cancelNavigation);

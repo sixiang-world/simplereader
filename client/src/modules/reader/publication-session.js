@@ -14,7 +14,7 @@ import { writeBookProgress } from "../../core/book-progress.js";
 import { refreshBookmarkControls } from "./bookmarks.js";
 import { reader } from "./reader.js";
 import { search } from "./search.js";
-import { paintSearchHit } from "./search-hit.js";
+import { isSearchHitVisible, paintSearchHit } from "./search-hit.js";
 
 const blockSelector =
     "p,li,h1,h2,h3,h4,h5,h6,td,th,figcaption,pre,dt,dd,blockquote,div,section,article,figure,body,svg";
@@ -307,6 +307,13 @@ export async function openPublicationSession(
             host = document.createElement("div");
             host.className = "epub-publication-stage";
             host.dataset.staging = "";
+            // A hidden candidate still needs the active reading column's media
+            // query viewport (the default staging host covers the whole window).
+            if (request?.findHit && current) {
+                const { width, height } = current.host.getBoundingClientRect();
+                host.style.width = `${width}px`;
+                host.style.height = `${height}px`;
+            }
             host.inert = true;
             content.append(host);
             const prepared = stage;
@@ -325,7 +332,10 @@ export async function openPublicationSession(
             });
             guard.throwIfAborted();
             const chunks = passages(stage.document, chapters[next]);
-            const match = request?.findLine(chunks);
+            const hit = request?.findHit ? await request.findHit(chunks) : null;
+            guard.throwIfAborted();
+            if (request?.findHit && !hit) return { skipped: true };
+            const match = hit?.lineNumber ?? request?.findLine?.(chunks);
             if (request && (!Number.isSafeInteger(match) || match < 0)) return false;
             if (!mounted) {
                 await activate(host, session);
@@ -336,13 +346,17 @@ export async function openPublicationSession(
             current = { host, stage, chunks };
             index = next;
             delete host.dataset.staging;
+            if (request?.findHit) {
+                host.style.removeProperty("width");
+                host.style.removeProperty("height");
+            }
             host.inert = false;
             content.dataset.epubLayout = "original";
             CONFIG.VARS.FILE_CONTENT_CHUNKS = chunks;
             CONFIG.VARS.CURRENT_PAGE = index + 1;
             CONFIG.VARS.TOTAL_PAGES = chapters.length;
             destroyCurrent(previous);
-            if (request) seek(chunks[match]);
+            if (request && !hit) seek(chunks[match]);
             else if (typeof target === "string" && target) stage.goTo({ fragment: target });
             else if (target && parseEpubPosition(target)) {
                 const line = resolveEpubPosition(chunks, target);
@@ -361,7 +375,7 @@ export async function openPublicationSession(
             refreshBookmarkControls(reader);
             onChapter?.();
             bookProgress(stage.getPosition(), Boolean(previous));
-            return request ? { chunks, line: match } : true;
+            return request ? { chunks, line: match, hit } : true;
         } catch (e) {
             if (guard.aborted || !live()) return false;
             if (!mounted) throw e;
@@ -492,6 +506,10 @@ export async function openPublicationSession(
         },
         seekLine(line) {
             return seek(current?.chunks[line]);
+        },
+        visibleSearchRanges(chunk, ranges) {
+            const doc = chunk?.element.ownerDocument;
+            return doc ? ranges.filter(offsets => isSearchHitVisible(doc, chunk.nodes, offsets)) : [];
         },
         highlight(line, offsets) {
             const chunk = current?.chunks[line];
