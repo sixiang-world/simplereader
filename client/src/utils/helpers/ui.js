@@ -384,7 +384,7 @@ export async function resetUI(
     cbReg.go("closeBook");
     cbReg.go("updateUILanguage", {
         lang: CONFIG.RUNTIME_VARS.WEB_LANG,
-        saveToLocalStorage: true,
+        saveToLocalStorage: false,
     });
 
     if (!inFileProcessingCallback) {

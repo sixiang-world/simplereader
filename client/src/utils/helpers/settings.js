@@ -1022,14 +1022,12 @@ export function handleSettingsClose(e, isEscKey = false) {
                 }
 
                 return {
-                    shouldSave: true,
                     shouldHide: false,
                     closedColorPicker: true,
                 };
             } else {
                 // console.log("color picker was not open before the click");
                 return {
-                    shouldSave: true,
                     shouldHide: true,
                     closedColorPicker: false,
                 };

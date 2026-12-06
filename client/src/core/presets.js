@@ -58,13 +58,7 @@ const STORAGE_KEY = "reader_presets";
  */
 const FACTORY_DEFAULTS = {
     "Infinite Scroll": {
-        // Keys MUST match SETTINGS_SCHEMA entries exactly so that
-        // settings.js's saveSettings() persists them to localStorage
-        // under the same key the schema's loadSettingWithFallback()
-        // reads on the next boot. Using the wrong keys (e.g. the older
-        // camelCase `p_infiniteScroll` style) means the preset values
-        // are written into settings.values but never persisted, and
-        // are silently overwritten on the next loadSettings() call.
+        // These schema keys temporarily override the active settings for this page.
         infinite_scroll_mode: "true",
         infinite_scroll_easy_mode: "true",
         anonymous_mode: "true",

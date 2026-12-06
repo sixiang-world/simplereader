@@ -116,13 +116,13 @@ class CustomColorPicker {
                     colorInput.style.setProperty("--color", c);
                     requestAnimationFrame(() => {
                         if (this._destroyed) return;
-                        this.callbackOnInput();
+                        this.callbackOnInput(colorInput);
                     });
                 },
 
                 onChange: () => {
                     if (!record.cPicker || this._destroyed) return;
-                    this.callbackOnChange();
+                    this.callbackOnChange(colorInput);
                 },
             });
 

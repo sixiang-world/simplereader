@@ -80,7 +80,7 @@ const settings = {
     types: Object.fromEntries(SETTINGS_SCHEMA.map((item) => [item.key, item.type])),
     // Pre-built key → def lookup so generateConfigURL is O(n) instead of O(n²).
     // Each call previously did SETTINGS_SCHEMA.find() per key (~50 keys × ~50 schema
-    // entries = 2500 ops) on every applySettings() / saveSettings().
+    // entries = 2500 ops) when saving a control.
     schemaMap: Object.fromEntries(SETTINGS_SCHEMA.map((item) => [item.key, item])),
 
     /**
@@ -104,21 +104,8 @@ const settings = {
         return readStoredSetting(localStorage, def, key_alt);
     },
 
-    /**
-     * Saves a user setting based on the value of an input element, with optional unit and per-setting value computation.
-     * Supports checkboxes, range sliders, color pickers, selects, and custom logic via the schema's `getValue` function.
-     * Falls back to the default value if the input is empty or invalid.
-     *
-     * @public
-     * @method saveSettingFromInput
-     * @memberof settings
-     * @instance
-     * @param {string} key - The setting key to save.
-     * @param {jQuery} $input - The jQuery input element from which to read the value.
-     * @param {string} [unit=""] - An optional unit string to append to the value (e.g., "em", "%").
-     * @returns {*} The final saved value (after applying unit, computation, or default fallback).
-     */
-    saveSettingFromInput(key, $input, unit = "") {
+    /** Read and normalize the value of one control without writing other settings. */
+    readSettingFromInput(key, $input, unit = "") {
         const sanitizedUnit = unit ?? "";
         // (v2 refactor) Use the pre-built schemaMap (O(1) lookup) instead of
         // SETTINGS_SCHEMA.find() (O(n) linear scan). The schemaMap was
@@ -153,7 +140,6 @@ const settings = {
             value = this.defaults[key];
         }
         value = normalizeSettingValue(def, value) ?? this.defaults[key];
-        if (def.persist) localStorage.setItem(key, value);
         return value;
     },
 
@@ -184,9 +170,7 @@ const settings = {
         for (const def of SETTINGS_SCHEMA) {
             // Special case: language selection (ui_language) depends on respectUserLangSetting
             if (def.key === "ui_language") {
-                if (this.respectUserLangSetting) {
-                    this.values[def.key] = this.loadSettingWithFallback(def.key, "UILang");
-                }
+                this.values[def.key] = this.respectUserLangSetting ? this.loadSettingWithFallback(def.key, "UILang") : "auto";
             } else {
                 // All other settings from schema
                 this.values[def.key] = this.loadSettingWithFallback(def.key);
@@ -290,8 +274,7 @@ const settings = {
     /**
      * Sync the current `this.values` back into the settings-panel form
      * controls (range sliders, color pickers, checkboxes, font selectors,
-     * and the language selector). This is the reverse of saveSettings —
-     * it makes the UI reflect the in-memory values.
+     * and the language selector), to reflect the in-memory values.
      *
      * Used after importing settings or restoring defaults.
      *
@@ -335,13 +318,15 @@ const settings = {
     /** Update both preference semantics and the currently resolved UI language. */
     applyLanguagePreference(preference) {
         this.respectUserLangSetting = preference !== "auto";
-        this._resolved_ui_language = preference === "auto"
-            ? (CONFIG.VARS.IS_BOOK_OPENED ? (CONFIG.VARS.IS_EASTERN_LAN ? "zh" : "en") : this.browser_LANG)
-            : preference;
+        const shelfLanguage = this.respectUserLangSetting ? preference : this.browser_LANG;
+        this._resolved_ui_language = this.respectUserLangSetting || !CONFIG.VARS.IS_BOOK_OPENED
+            ? shelfLanguage
+            : CONFIG.VARS.IS_EASTERN_LAN ? "zh" : "en";
         localStorage.setItem("respectUserLangSetting", String(this.respectUserLangSetting));
+        localStorage.setItem("UILang", shelfLanguage);
         document.documentElement.setAttribute("respectUserLangSetting", String(this.respectUserLangSetting));
-        this.setLanguage(this._resolved_ui_language, false);
-        CONFIG.RUNTIME_VARS.WEB_LANG = this._resolved_ui_language;
+        CONFIG.RUNTIME_VARS.WEB_LANG = shelfLanguage;
+        cbReg.go("updateUILanguage", { lang: this._resolved_ui_language, saveToLocalStorage: false });
     },
 
     exportSettingsFile() {
@@ -374,55 +359,20 @@ const settings = {
         if (changed.includes("ui_language")) this.applyLanguagePreference(this.values.ui_language);
         this.applySettings();
         this.syncValuesToForm();
+        this.refreshShareURL();
         return changed;
     },
 
-    /**
-     * Resets all settings to their default values.
-     * This includes:
-     * - UI language (if language setting is enabled)
-     * - Text styling (line height, font size)
-     * - Light mode colors (main colors, font color, background)
-     * - Dark mode colors
-     * - Font families
-     * - Pagination settings
-     * - Auto-open last book
-     *
-     * Note: This function only loads the default values into memory,
-     * it does not save them to localStorage or apply them to the UI.
-     * Use saveSettings() to persist changes.
-     *
-     * @public
-     * @method loadDefaultSettings
-     * @memberof settings
-     * @instance
-     */
-    loadDefaultSettings() {
-        // console.log("loadDefaultSettings");
-
-        // Special case: respectUserLangSetting (not in manifest)
-        this.respectUserLangSetting = CONFIG.RUNTIME_VARS.RESPECT_USER_LANG_SETTING_DEFAULT;
-
-        // Clear URL-resolved language cache so applySettings doesn't keep using
-        // a stale URL override after the user resets to defaults.
-        this._resolved_ui_language = null;
-
-        // Loop through all settings from schema
+    /** Explicit reset persists factory values, not the inputs populated by a temporary URL. */
+    resetSettings() {
+        this.values = { ...this.defaults, ui_language: "auto" };
         for (const def of SETTINGS_SCHEMA) {
-            // Special case: language selection (ui_language) depends on respectUserLangSetting
-            if (def.key === "ui_language") {
-                if (this.respectUserLangSetting) {
-                    this.values.ui_language = this.defaults.ui_language;
-                }
-                continue;
-            }
-
-            // All other settings from schema
-            this.values[def.key] = this.defaults[def.key];
+            if (def.persist && !def.hidden) localStorage.setItem(def.key, this.values[def.key]);
         }
-
-        // Sync settings to UI
+        this.applyLanguagePreference(this.values.ui_language);
+        this.applySettings();
         this.syncValuesToForm();
+        this.refreshShareURL();
     },
 
     /**
@@ -628,121 +578,30 @@ const settings = {
         // Apply custom cursor visibility
     },
 
-    /**
-     * Saves the current settings to local storage and applies them.
-     * Retrieves values from UI elements and saves them to:
-     * - Local storage for persistence
-     * - Current settings object for immediate use
-     *
-     * The function handles:
-     * - UI language selection
-     * - Text styling (line height, font size)
-     * - Color schemes for both light and dark modes
-     * - Font selections
-     * - Pagination settings
-     *
-     * @public
-     * @method saveSettings
-     * @memberof settings
-     * @instance
-     * @param {boolean} [toSetLanguage=false] - Whether to set the language based on the current settings
-     * @param {boolean} [forceSetLanguage=false] - Whether to forcefully set the language regardless of user settings
-     * @param {boolean} [colorOnly=false] - Whether to only save color settings
-     */
-    saveSettings(toSetLanguage = false, forceSetLanguage = false, colorOnly = false) {
-        // console.log("saveSettings", { toSetLanguage, forceSetLanguage });
-
-        // Helper: update values from schema
-        const updateValuesFromInputs = (filterType = null) => {
-            // Loop through all settings from schema
-            for (const def of SETTINGS_SCHEMA) {
-                if (filterType && def.type !== filterType) continue;
-                if (!filterType && def.key === "ui_language") continue;
-                const inputLabel = def.inputRef || def.label; // Prefer inputRef if present
-                this.values[def.key] = this.saveSettingFromInput(def.key, $(`#${inputLabel}`), def.unit);
-            }
-        };
-
-        if (colorOnly) {
-            updateValuesFromInputs("color");
-            this.applySettings(true);
-            return;
+    /** Persist the setting the user actively changed, leaving other temporary values untouched. */
+    saveControl(key) {
+        const def = this.schemaMap[key];
+        if (!def || def.hidden) return;
+        const input = document.getElementById(def.inputRef || def.label);
+        if (!input) return;
+        const value = this.readSettingFromInput(key, $(input), def.unit);
+        if (def.persist) localStorage.setItem(key, value);
+        this.values[key] = value;
+        if (key === "ui_language") this.applyLanguagePreference(value);
+        if (def.mutualExclusiveWith && value === true) {
+            const sibling = this.schemaMap[def.mutualExclusiveWith];
+            this.values[sibling.key] = false;
+            if (sibling.persist) localStorage.setItem(sibling.key, "false");
+            this.syncValuesToForm([sibling.key]);
         }
+        this.applySettings(def.type === "color");
+        this.refreshShareURL();
+    },
 
-        // Special case: respectUserLangSetting (not in manifest)
-        const selectedLang =
-            $("#setting_ui_language")
-                .closest(".select")
-                .children(".select-options")
-                .children(".is-selected")
-                .attr("rel") || this.defaults.ui_language;
-        if (selectedLang === "auto") {
-            this.respectUserLangSetting = false;
-            this.values.ui_language = "auto";
-        } else {
-            this.respectUserLangSetting = true;
-            this.values.ui_language = selectedLang;
-        }
-        if (this.respectUserLangSetting) {
-            this.values.ui_language =
-                $("#setting_ui_language")
-                    .closest(".select")
-                    .children(".select-options")
-                    .children(".is-selected")
-                    .attr("rel") || this.defaults.ui_language;
-        }
-
-        // Update all other values
-        updateValuesFromInputs();
-
-        // When the user manually changes ui_language via the settings UI, the
-        // URL-resolved cache is stale (or no URL override was active to begin
-        // with). Reset it so applySettings falls back to this.values.ui_language.
-        // If the user picked "auto", applySettings needs the resolved browser
-        // language rather than the literal "auto" string.
-        if (this.values.ui_language === "auto") {
-            this._resolved_ui_language =
-                (CONFIG.VARS.IS_EASTERN_LAN ? "zh" : "en");
-        } else {
-            this._resolved_ui_language = this.values.ui_language;
-        }
-
-        // Save language settings to local storage
-        if (forceSetLanguage || (this.respectUserLangSetting && toSetLanguage)) {
-            let lang = this.respectUserLangSetting
-                ? this.values.ui_language || CONFIG.RUNTIME_VARS.STYLE.ui_LANG
-                : this.browser_LANG;
-            this.setLanguage(lang, true);
-            if (!this.respectUserLangSetting && !CONFIG.VARS.INIT) {
-                lang = CONFIG.VARS.IS_EASTERN_LAN ? "zh" : "en";
-                this.setLanguage(lang, false);
-            }
-            changeLanguageSelectorItemLanguage($("#setting_ui_language"), lang);
-            changeFontSelectorItemLanguage($("#setting_title_font"), lang);
-            changeFontSelectorItemLanguage($("#setting_body_font"), lang);
-        }
-
-        localStorage.setItem("respectUserLangSetting", this.respectUserLangSetting);
-        document.documentElement.setAttribute("respectUserLangSetting", this.respectUserLangSetting);
-        if (this.respectUserLangSetting) {
-            localStorage.setItem("UILang", this.values.ui_language);
-        }
-
-        this.applySettings();
-
-
-        // Refresh the share URL input with updated settings.
-        // Only do this when the settings menu is actually visible — saveSettings
-        // is also called from the menu-close handler (handleSettingsClose with
-        // shouldSave: true), in which case the share URL field is about to be
-        // hidden anyway and regenerating the URL is wasted work.
-        if (CONFIG.VARS.IS_SETTINGS_MENU_SHOWN) {
-            const shareInput = document.getElementById("config-share-url");
-            if (shareInput) {
-                shareInput.value = this.generateConfigURL();
-            }
-        }
-
+    refreshShareURL() {
+        if (!CONFIG.VARS.IS_SETTINGS_MENU_SHOWN) return;
+        const shareInput = document.getElementById("config-share-url");
+        if (shareInput) shareInput.value = this.generateConfigURL();
     },
 
     /**
@@ -935,7 +794,7 @@ const settings = {
             // Trigger updateUILanguage event
             cbReg.go("updateUILanguage", {
                 lang: CONFIG.RUNTIME_VARS.WEB_LANG,
-                saveToLocalStorage: true,
+                saveToLocalStorage: false,
             });
             // Use the language of the book if a book is already opened
             cbReg.go("updateUILanguage", {

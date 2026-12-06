@@ -522,30 +522,10 @@ export class SettingsMenu {
                 let el = null;
                 switch (def.type) {
                     case "checkbox":
-                        let checkboxCallback = this.settingsObj.saveSettings.bind(this.settingsObj);
-
-                        // Handle mutual exclusion: before saveSettings reads the DOM,
-                        // uncheck the sibling checkbox so its DOM state is correct.
-                        if (def.mutualExclusiveWith) {
-                            const siblingDef = this.settingsObj.schemaMap[def.mutualExclusiveWith];
-                            if (siblingDef) {
-                                const siblingLabel = siblingDef.inputRef || siblingDef.label;
-                                const originalCallback = checkboxCallback;
-                                checkboxCallback = () => {
-                                    const siblingEl = document.getElementById(siblingLabel);
-                                    if (siblingEl && siblingEl.checked) {
-                                        siblingEl.checked = false;
-                                        siblingEl.style.setProperty("--checked", "0");
-                                    }
-                                    originalCallback();
-                                };
-                            }
-                        }
-
                         el = createCheckboxItem(
                             def.label,
                             this.settingsObj.values[def.key],
-                            checkboxCallback,
+                            () => this.settingsObj.saveControl(def.key),
                             def.note || false
                         );
                         break;
@@ -566,7 +546,7 @@ export class SettingsMenu {
                             def.label,
                             this.settingsObj.values[def.key],
                             def.palette || [],
-                            this.settingsObj.saveSettings.bind(this.settingsObj)
+                            () => this.settingsObj.saveControl(def.key)
                         );
                         break;
                     case "range":
@@ -583,7 +563,7 @@ export class SettingsMenu {
                                 step: def.step,
                                 unit: def.unit,
                             },
-                            this.settingsObj.saveSettings.bind(this.settingsObj)
+                            () => this.settingsObj.saveControl(def.key)
                         );
                         break;
                     default:
@@ -728,8 +708,7 @@ export class SettingsMenu {
         resetButton.setAttribute("id", "settings-reset-btn");
         resetButton.type = "button";
         resetButton.addEventListener("click", (e) => {
-            this.settingsObj.loadDefaultSettings();
-            this.settingsObj.saveSettings(true, true);
+            this.settingsObj.resetSettings();
             cbReg.go("updateFontBaselineOffsets");
             // cbReg.go("refreshBookList", {
             //     hardRefresh: false,
@@ -952,17 +931,18 @@ export class SettingsMenu {
         setTimeout(() => {
             if (this.#colorPickerTornDown) return;
             this.#colorPicker = getColorPicker({
-                callbackOnInput: () => {
-                    this.settingsObj.saveSettings(false, false, true);
-                },
-                callbackOnChange: () => {
-                    this.settingsObj.saveSettings(false, false, true);
-                },
+                callbackOnInput: input => this.#saveColorInput(input),
+                callbackOnChange: input => this.#saveColorInput(input),
             });
         }, 200);
 
         this.#initializeInputValues();
         this.#initializeSelectors();
+    }
+
+    #saveColorInput(input) {
+        const def = SETTINGS_SCHEMA.find(def => def.type === "color" && !def.hidden && def.label === input.id);
+        if (def) this.settingsObj.saveControl(def.key);
     }
 
     /**
@@ -1000,8 +980,7 @@ export class SettingsMenu {
             languageIndex,
             [
                 {
-                    func: this.settingsObj.saveSettings.bind(this.settingsObj),
-                    params: [true, true],
+                    func: () => this.settingsObj.saveControl("ui_language"),
                 },
                 // {
                 //     func: cbReg.go.bind(cbReg),
@@ -1025,10 +1004,10 @@ export class SettingsMenu {
 
         // Title font and body font selectors
         const titleFontConfig = this.#createFontSelectorConfig(
-            "#setting_title_font",
+            "title_font",
             this.settingsObj.values.title_font
         );
-        const bodyFontConfig = this.#createFontSelectorConfig("#setting_body_font", this.settingsObj.values.body_font);
+        const bodyFontConfig = this.#createFontSelectorConfig("body_font", this.settingsObj.values.body_font);
         getDropdownSelector(
             titleFontConfig.element,
             titleFontConfig.index,
@@ -1045,18 +1024,17 @@ export class SettingsMenu {
 
     /**
      * Create font selector configuration
-     * @param {string} element - The element to create the font selector for
+     * @param {string} key - The settings key of the font selector
      * @param {string} fontValue - The font value to set
      * @returns {Object} The font selector configuration
      */
-    #createFontSelectorConfig(element, fontValue) {
+    #createFontSelectorConfig(key, fontValue) {
         return {
-            element: $(`${element}`),
+            element: $("#setting_" + key),
             index: findFontIndex(fontValue),
             callbacks: [
                 {
-                    func: this.settingsObj.saveSettings.bind(this.settingsObj),
-                    params: [false, false],
+                    func: () => this.settingsObj.saveControl(key),
                 },
             ],
             options: {
@@ -1163,10 +1141,6 @@ export class SettingsMenu {
         // Handle the close event
         const actions = handleSettingsClose(e, e.type === "keydown");
         if (actions) {
-            if (actions.shouldSave) {
-                this.settingsObj.saveSettings();
-            }
-
             if (actions.shouldHide) {
                 // Check if there are any open dropdowns
                 const openDropdowns = document.querySelectorAll('.select-options[style*="display: block"]');
