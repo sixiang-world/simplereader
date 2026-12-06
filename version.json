@@ -5,10 +5,18 @@
             "date": "2026-12-06",
             "changes": {
                 "zh": [
-                    "本地质量验证候选。基于已通过回归的 2.9.2 恢复检查点；本次暂无已验收的新功能变化。"
+                    "分卷恢复按书库中仍存在的原件核对。清库或删除一本书后，旧的恢复记录不会再让缺失的分卷显示为齐全。",
+                    "书籍已从数据库删除但浏览器无法清理附属阅读记录时，书架仍会更新，并指出哪一步没完成；真正删除失败时则保留书籍。",
+                    "切换明暗主题不会重新套用链接的初始设置，避免覆盖本页已经编辑或导入的选项。",
+                    "手动切换界面中英文时同步更新网页语言，让读屏使用对应语言。",
+                    "书架详情会保持在窗口内。长文件名可滚动读全，键盘可以关闭并回到原按钮，触屏也有可点的关闭按钮。"
                 ],
                 "en": [
-                    "Local quality-validation candidate based on the verified 2.9.2 recovery checkpoint. No newly accepted feature changes yet."
+                    "Multi-volume restore checks the original files that are still in the library. Clearing or deleting books no longer lets old receipts make an incomplete archive appear complete.",
+                    "The bookshelf updates after a book is deleted, even if the browser cannot clear related reading data, and tells you which step did not finish. Books remain on the shelf if deletion itself fails.",
+                    "Switching between light and dark no longer reapplies settings from the original link over settings you edited or imported on the current page.",
+                    "Changing the interface language also updates the page language so screen readers can use the chosen language.",
+                    "Book details stay within the visible window. Scroll to read a long filename, close with the keyboard and return to its button, or tap the on-screen close control."
                 ]
             }
         },
