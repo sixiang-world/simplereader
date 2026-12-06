@@ -15,7 +15,7 @@ await withBrowserTest(async ({ browser, baseURL }) => {
             for (const [key, value] of Object.entries({
                 'qa-settings-seeded': true, anonymous_mode: durable, ui_language: 'en', UILang: 'en',
                 respectUserLangSetting: true, epub_original_layout: false, show_line_numbers: false,
-                auto_open_last_book: false, t2s_enabled: false,
+                auto_open_last_book: false, t2s_enabled: false, light_bgColor: '#f4ead7',
             })) localStorage.setItem(key, String(value));
         }, durableAnonymous);
         const page = await context.newPage();
@@ -73,11 +73,17 @@ await withBrowserTest(async ({ browser, baseURL }) => {
             const palette = await swatches.evaluateAll(items => items.map(item => item.title));
             const picked = palette.findIndex(value => /^#[0-9a-f]{6}$/i.test(value) && value.toLowerCase() !== previousColor.toLowerCase());
             assert.ok(picked >= 0, JSON.stringify(palette));
+            const expectedColor = palette[picked].toLowerCase();
+            assert.notEqual(edited.light_bgColor?.toLowerCase(), expectedColor);
             await swatches.nth(picked).click();
-            await page.waitForFunction(() => Boolean(localStorage.getItem('light_bgColor')));
+            // A pre-existing stored color is already truthy before the picker's animation-frame save.
+            await page.waitForFunction(expected => localStorage.getItem('light_bgColor')?.toLowerCase() === expected, expectedColor);
             const chosenColor = await color.inputValue();
+            assert.equal(chosenColor.toLowerCase(), expectedColor);
             assert.deepEqual(await snapshot(), { ...edited, light_bgColor: chosenColor });
             await load();
+            assert.equal((await color.inputValue()).toLowerCase(), expectedColor);
+            assert.deepEqual(await snapshot(), { ...edited, light_bgColor: chosenColor });
             assert.equal(await page.locator('html').getAttribute('data-lang'), 'en');
             await open();
             assert.equal(await page.locator('#setting_anonymous_mode').isChecked(), durableAnonymous);
