@@ -39,6 +39,7 @@ import {
     getCurrentTitleLineNumber,
 } from "../../utils/helpers/reader.js";
 import { resolveEpubHref } from "../../../../shared/core/file/epub-path.js";
+import { beginReadingJump } from "./reading-jumps.js";
 import { search } from "./search.js";
 import { pageForLine } from "../../../../shared/core/text/page-navigation.js";
 import { goLine } from "./go-line.js";
@@ -98,7 +99,7 @@ export const reader = {
      * @param {Event} e - The click event
      * @private
      */
-    _handleInternalLinkClick(e) {
+    async _handleInternalLinkClick(e) {
         const link = e.target.closest?.("a");
         if (!link || link.getAttribute("rel") === "footnote") return;
         const line = link.closest("[data-line-num]");
@@ -113,8 +114,10 @@ export const reader = {
         const fragmentToLine = CONFIG.VARS.FRAGMENT_TO_LINE || {};
         const fileToLine = CONFIG.VARS.FILE_TO_LINE || {};
         const targetLine = target.fragment ? fragmentToLine[target.key] : fileToLine[target.path];
-        if (typeof targetLine === "number") this.gotoLine(targetLine, false);
-        else CONFIG.VARS.EPUB_SESSION?.openLink(target);
+        const finish = beginReadingJump();
+        if (typeof targetLine === "number") {
+            if (await this.gotoLine(targetLine, false) === 0) finish();
+        } else if (await CONFIG.VARS.EPUB_SESSION?.openLink(target)) finish();
     },
 
     /**
@@ -134,7 +137,9 @@ export const reader = {
             const lineNum = parseInt(target.id.replace(/[^\d]/g, ""), 10);
             // console.log("Clicked TOC line number:", lineNum);
 
+            const finish = beginReadingJump();
             await this.gotoChapterTitleLine(lineNum);
+            finish();
         }
     },
 
@@ -1014,7 +1019,10 @@ export const reader = {
  * @public
  */
 const handleTitleNavigation = (event) => {
-    if (Number.isInteger(event.detail?.lineNumber)) reader.gotoChapterTitleLine(event.detail.lineNumber).catch(console.error);
+    if (Number.isInteger(event.detail?.lineNumber)) {
+        const finish = beginReadingJump();
+        reader.gotoChapterTitleLine(event.detail.lineNumber).then(finish).catch(console.error);
+    }
 };
 
 export function initReader() {

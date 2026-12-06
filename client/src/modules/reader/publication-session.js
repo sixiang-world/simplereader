@@ -1,6 +1,7 @@
 // Host-side reader tools for a scriptless publication document. Keep the book DOM
 // inside its own browsing context: no adoption of markup, styles or ids into the app.
 import * as CONFIG from "../../config/index.js";
+import { beginReadingJump } from "./reading-jumps.js";
 import { publicationNoteViewer } from "./publication-note.js";
 import {
     openOriginalPublication,
@@ -314,6 +315,7 @@ export async function openPublicationSession(
                 onSpreadChange: () => {
                     if (current?.stage === prepared) reader.generatePagination();
                 },
+                onBeforeLocalJump: () => current?.stage === prepared ? beginReadingJump() : null,
                 onNavigate: (link) => {
                     if (current?.stage === prepared) void session.openLink(link);
                 },
@@ -411,18 +413,21 @@ export async function openPublicationSession(
             if (next === index) current.stage.goTo({ progression: unit - next });
             else void show(next, { progression: unit - next });
         },
-        openLink({ path, fragment }) {
+        async openLink({ path, fragment }) {
             const next =
                 chapters[index]?.path === path
                     ? index
                     : chapters.findIndex((ch) => ch.path === path);
             if (next < 0) return notes.open({ path, fragment });
+            const finish = beginReadingJump();
             if (next === index) {
                 const ok = current.stage.goTo({ fragment, progression: 0 });
-                if (ok) bookProgress(current.stage.getPosition(), true);
+                if (ok) { bookProgress(current.stage.getPosition(), true); finish(); }
                 return ok;
             }
-            return show(next, fragment);
+            const opened = await show(next, fragment);
+            if (opened) finish();
+            return opened;
         },
         async readSearchChapter(next, guard) {
             const doc = await getOriginalSearchDocument(pkg, next, {
@@ -454,6 +459,28 @@ export async function openPublicationSession(
                     findLine: (chunks) => resolveEpubPosition(chunks, p),
                 }),
             );
+        },
+        captureJumpLocation() {
+            if (!current) return null;
+            const { stage, chunks } = current;
+            const block = firstVisible(stage, chunks);
+            return { index, ...stage.jumpViewport(), block, offset: offsetIn(chunks[block]),
+                progression: stage.getPosition().progression };
+        },
+        async restoreJumpLocation(snapshot, stillCurrent) {
+            if (snapshot.index !== index && !await show(snapshot.index)) return false;
+            if (!stillCurrent() || !current || index !== snapshot.index) return false;
+            const { stage, chunks } = current;
+            if (stage.layout === "fixed") stage.setZoom(snapshot.zoom);
+            const viewport = stage.jumpViewport();
+            if (stage.layout === "fixed" || (viewport.width === snapshot.width && viewport.height === snapshot.height &&
+                viewport.viewportW === snapshot.viewportW && viewport.viewportH === snapshot.viewportH))
+                stage.restoreViewport(snapshot);
+            else if (chunks[snapshot.block]) seek(chunks[snapshot.block], snapshot.offset);
+            else stage.goTo({ progression: snapshot.progression });
+            current.pin = null;
+            bookProgress(stage.getPosition(), true);
+            return true;
         },
         visibleAnchor() {
             if (!current) return null;

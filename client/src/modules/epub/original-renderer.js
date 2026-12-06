@@ -211,7 +211,11 @@ async function prepareSingle(pkg, index, { signal } = {}) {
                 const path = anchor.getAttribute('data-epub-path');
                 if (!path) return;
                 const fragment = anchor.getAttribute('data-epub-fragment') || '';
-                if (path === item.path && fragment && goTo({ fragment })) { onLocation?.(getPosition()); return; }
+                if (path === item.path && fragment && findId(doc, fragment)) {
+                    const finish = options.onBeforeLocalJump?.();
+                    if (goTo({ fragment })) { onLocation?.(getPosition()); finish?.(); }
+                    return;
+                }
                 options.onNavigate?.({ path, fragment, ...(path === item.path ? { occurrence: item.occurrence } : {}) });
             }
             doc.addEventListener('click', navigate, opts);
@@ -251,7 +255,17 @@ async function prepareSingle(pkg, index, { signal } = {}) {
             return stage;
         } catch (error) { rejectLoad = null; dispose(); throw error; }
     }
-    const stage = { layout: item.layout, item, mount, dispose, getPosition, goTo, scrollScreen, setZoom, getZoom: () => zoom, setSpreadSide(side) { spreadSide = side; fit(); },
+    function jumpViewport() {
+        const root = item.layout === 'fixed' ? shell : frame.contentDocument.scrollingElement;
+        return { x: root.scrollLeft, y: root.scrollTop, width: root.scrollWidth, height: root.scrollHeight,
+            viewportW: root.clientWidth, viewportH: root.clientHeight, zoom: item.layout === 'fixed' ? zoom : null };
+    }
+    function restoreViewport(snapshot) {
+        const root = item.layout === 'fixed' ? shell : frame.contentDocument.scrollingElement;
+        activeFragment = '';
+        root.scrollTo({ left: snapshot.x, top: snapshot.y, behavior: 'instant' });
+    }
+    const stage = { layout: item.layout, item, mount, dispose, getPosition, goTo, scrollScreen, jumpViewport, restoreViewport, setZoom, getZoom: () => zoom, setSpreadSide(side) { spreadSide = side; fit(); },
         get frame() { return frame; }, get document() { return ready ? frame?.contentDocument ?? null : null; },
         get viewport() { return viewport; },
         getSearchDocument() {

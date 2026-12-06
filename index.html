@@ -261,7 +261,7 @@
                 </div>
                 <div class="sidebar-splitview-content">
                     <!-- Main text -->
-                    <div id="content" class="columns-1 sidebar-splitview-content-inner"></div>
+                    <div id="content" tabindex="-1" class="columns-1 sidebar-splitview-content-inner"></div>
 
                     <!-- Pagination -->
                     <div id="pagination" class="uifont prevent-select sidebar-splitview-content-overlay"></div>
@@ -281,6 +281,11 @@
 
         <!-- Button group -->
         <div id="main-btn-wrapper" class="main-btn-group">
+            <button id="reader-jump-back" class="btn-icon reader-toolbar-button" type="button" aria-label="返回刚才的阅读位置" hidden>
+                <svg aria-hidden="true" class="icon-nofill" viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="m8 5-5 5 5 5M4 10h10a6 6 0 0 1 0 12" transform="translate(1 -2)" />
+                </svg>
+            </button>
             <details id="reader-bookmarks" hidden></details>
             <button id="reader-search-button" class="btn-icon hasTitle reader-toolbar-button" type="button" aria-label="搜索正文" hidden>
                 <svg aria-hidden="true" class="icon-nofill" viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round">

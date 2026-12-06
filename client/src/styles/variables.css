@@ -432,6 +432,8 @@
     --ui_reader_bookmark_add_zh: 添加当前位置;
     --ui_reader_bookmark_add_en: Bookmark this position;
     --ui_reader_bookmark_item_zh: 书签;
+    --ui_reader_jump_back_zh: 返回刚才的阅读位置;
+    --ui_reader_jump_back_en: Back to previous reading position;
     --ui_reader_bookmark_item_en: Bookmark;
     --ui_reader_bookmark_remove_zh: 删除;
     --ui_reader_bookmark_remove_en: Remove;
@@ -972,6 +974,7 @@
     --ui_offline_mismatch: var(--ui_offline_mismatch_zh);
     --ui_offline_failed: var(--ui_offline_failed_zh);
     --ui_open_reader_files: var(--ui_open_reader_files_zh);
+    --ui_reader_jump_back: var(--ui_reader_jump_back_zh);
     --ui_reader_bookmark_list: var(--ui_reader_bookmark_list_zh);
     --ui_reader_bookmark_add: var(--ui_reader_bookmark_add_zh);
     --ui_reader_bookmark_item: var(--ui_reader_bookmark_item_zh);
@@ -1216,6 +1219,7 @@
     --ui_offline_mismatch: var(--ui_offline_mismatch_en);
     --ui_offline_failed: var(--ui_offline_failed_en);
     --ui_open_reader_files: var(--ui_open_reader_files_en);
+    --ui_reader_jump_back: var(--ui_reader_jump_back_en);
     --ui_reader_bookmark_list: var(--ui_reader_bookmark_list_en);
     --ui_reader_bookmark_add: var(--ui_reader_bookmark_add_en);
     --ui_reader_bookmark_item: var(--ui_reader_bookmark_item_en);

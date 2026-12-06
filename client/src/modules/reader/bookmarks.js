@@ -4,6 +4,7 @@ import { parseSourcePosition, resolveSourcePosition } from "../../../../shared/c
 import { parseEpubPosition, resolveEpubPosition } from "../epub/epub-position.js";
 import { readBookProgress, writeBookProgress } from "../../core/book-progress.js";
 import { setHistory } from "../../utils/helpers/reader.js";
+import { beginReadingJump, resetReadingJumps, refreshReadingJumps } from "./reading-jumps.js";
 import { search } from "./search.js";
 
 const statusRole = "status";
@@ -53,6 +54,7 @@ function clearBookmarkControls() {
 }
 
 function clearReaderTools() {
+    resetReadingJumps();
     clearBookmarkControls();
     const trigger = document.getElementById("reader-search-button");
     if (trigger) trigger.hidden = true;
@@ -130,6 +132,7 @@ export function refreshBookmarkControls(reader) {
     const root = document.documentElement;
     const isReady = CONFIG.VARS.IS_BOOK_OPENED && !CONFIG.VARS.INIT;
     if (!details || !isReady) { clearReaderTools(); return; }
+    refreshReadingJumps(reader, () => search.close());
     if (trigger) {
         trigger.hidden = false;
         trigger.onclick = () => {
@@ -238,7 +241,9 @@ export function refreshBookmarkControls(reader) {
                 marked = true;
             }
             button.onclick = async () => {
+                const finish = beginReadingJump();
                 if (await epub.show(entry.index, entry.fragment) && isCurrent()) {
+                    finish();
                     details.open = false;
                     summary.focus({ preventScroll: true });
                 }
@@ -255,8 +260,9 @@ export function refreshBookmarkControls(reader) {
                 button.type = "button";
                 button.textContent = text;
                 button.onclick = async () => {
+                    const finish = beginReadingJump();
                     await reader.gotoChapterTitleLine(line);
-                    if (isCurrent()) { details.open = false; summary.focus({ preventScroll: true }); }
+                    if (isCurrent()) { finish(); details.open = false; summary.focus({ preventScroll: true }); }
                 };
                 return button;
             }));
