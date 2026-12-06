@@ -162,7 +162,7 @@ export class DBManager {
      * @async
      * @returns {Promise<boolean>} True if initialization successful, false otherwise
      */
-    async init() {
+    async init({ throwOnError = false } = {}) {
         try {
             if (this.#disposed) throw new Error("Database manager is disposed");
             if (!this.#db) {
@@ -173,6 +173,7 @@ export class DBManager {
             }
             return true;
         } catch (e) {
+            if (throwOnError) throw e;
             console.error(e);
             return false;
         }
@@ -318,9 +319,7 @@ export class DBManager {
      * @throws {Error} When database operation fails
      */
     async get(storeNames, key, options = {}) {
-        if (!(await this.init())) {
-            throw new Error("Init local db error!");
-        }
+        await this.init({ throwOnError: true });
 
         try {
             const results = await this.#execInWorker("get", {
@@ -370,9 +369,7 @@ export class DBManager {
      * @throws {Error} When database operation fails
      */
     async getAll(storeNames, options = {}) {
-        if (!(await this.init())) {
-            throw new Error("Init local db error!");
-        }
+        await this.init({ throwOnError: true });
 
         const names = Array.isArray(storeNames) ? storeNames : [storeNames];
         const transaction = this.#db.transaction(names, "readonly");
@@ -494,9 +491,7 @@ export class DBManager {
      * @throws {Error} When database operation fails
      */
     async put(data, options) {
-        if (!(await this.init())) {
-            throw new Error("Init local db error!");
-        }
+        await this.init({ throwOnError: true });
 
         try {
             if (options.beforePut) {
@@ -543,9 +538,7 @@ export class DBManager {
      * @throws {Error} When database operation fails
      */
     async exists(storeName, key) {
-        if (!(await this.init())) {
-            throw new Error("Init local db error!");
-        }
+        await this.init({ throwOnError: true });
 
         try {
             const result = await this.get([storeName], key);
@@ -569,9 +562,7 @@ export class DBManager {
      * @throws {Error} When database operation fails
      */
     async delete(storeNames, key, options = {}) {
-        if (!(await this.init())) {
-            throw new Error("Init local db error!");
-        }
+        await this.init({ throwOnError: true });
 
         try {
             if (options.beforeDelete) {
@@ -598,9 +589,9 @@ export class DBManager {
     }
 
     /** Clear selected stores atomically, including their chunk records. */
-    async clear(storeNames) {
-        if (!(await this.init())) throw new Error("Init local db error!");
-        return this.#execInWorker("clear", { storeNames });
+    async clear(storeNames, keyStore) {
+        await this.init({ throwOnError: true });
+        return this.#execInWorker("clear", { storeNames, keyStore });
     }
 
     /**
@@ -613,9 +604,7 @@ export class DBManager {
      * @throws {Error} When database operation fails
      */
     async printStoreRecords(options = {}) {
-        if (!(await this.init())) {
-            throw new Error("Init local db error!");
-        }
+        await this.init({ throwOnError: true });
 
         const { storeNames = [], preprocessors = {} } = options;
 

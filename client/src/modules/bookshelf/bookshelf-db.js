@@ -374,14 +374,14 @@ export class BookshelfDB extends DBManager {
      * @async
      * @throws {Error} When database initialization fails or transaction fails
      */
-    async removeAllBooks() {
+    async removeAllBooks({ returnBookIds = false } = {}) {
         if (!(await this.init())) {
             throw new Error("Init local db error!");
         }
 
         try {
-            await this.clear([this.#objectStoreNames.bookfiles, this.#objectStoreNames.bookProcessed]);
-            return true;
+            return await this.clear([this.#objectStoreNames.bookfiles, this.#objectStoreNames.bookProcessed],
+                returnBookIds ? this.#objectStoreNames.bookfiles : undefined);
         } catch (error) {
             console.error("Error removing all books:", error);
             throw error;

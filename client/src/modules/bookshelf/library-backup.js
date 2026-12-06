@@ -24,6 +24,13 @@ function cleanProgress(value) {
     }));
 }
 
+// Archive paths use random IDs, never user-visible names. Plain text accepted by
+// MIME may legitimately have no suffix (README) or an unconventional one.
+function safeBookName(value) {
+    return typeof value === "string" && value.trim().length > 0 && value.length <= 255 &&
+        value !== "." && value !== ".." && !/[\\/\u0000-\u001f]/.test(value);
+}
+
 function checkManifest(manifest) {
     if (manifest?.format !== FORMAT || ![1, 2].includes(manifest.version) || !Array.isArray(manifest.books)
         || !manifest.books.length || manifest.books.length > MAX_BOOKS) throw new Error("Invalid library backup manifest");
@@ -33,8 +40,7 @@ function checkManifest(manifest) {
     for (const book of manifest.books) {
         if (typeof book?.id !== "string" || !/^[a-f0-9]{32}$/.test(book.id) || ids.has(book.id)
             || typeof book.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(book.sha256)
-            || typeof book.name !== "string" || !/\.(txt|epub|log)$/i.test(book.name) || book.name.length > 255
-            || /[\\/\u0000-\u001f]/.test(book.name) || !Number.isSafeInteger(book.size) || book.size < 0
+            || !safeBookName(book.name) || !Number.isSafeInteger(book.size) || book.size < 0
             || typeof book.epub !== "boolean" || typeof book.eastern !== "boolean") throw new Error("Invalid library backup entry");
         if (manifest.version === 2) {
             if (typeof book.bookId !== "string" || !/^[a-f0-9]{32}$/.test(book.bookId) || stableIds.has(book.bookId))
@@ -51,13 +57,21 @@ function stableId(row) {
     return /^book:[a-f0-9]{32}$/.test(row.name) ? row.name.slice(5) : row.backupId;
 }
 
-export async function* exportLibraryVolumes(db, signal) {
-    const entries = await db.listBackupBooks();
-    // Inspect the whole library before offering even the first download.
+export async function* exportLibraryVolumes(db, signal, excluded = new Set()) {
+    const entries = (await db.listBackupBooks()).filter(item => !excluded.has(item.name));
+    const invalid = [];
+    // Never produce a misleading partial backup: offer named exclusions only on request.
     for (const item of entries) {
         signal?.throwIfAborted();
-        if (!Number.isSafeInteger(item.size) || item.size < 0 || item.size > MAX_BYTES)
-            throw Object.assign(new Error(`${item.displayName}: original exceeds the 128 MiB volume limit or has unknown size`), { code: "oversize", bookName: item.displayName });
+        const name = item.displayName ?? item.name;
+        const reason = !safeBookName(name) ? "invalid display name" :
+            !Number.isSafeInteger(item.size) || item.size < 0 || item.size > MAX_BYTES
+                ? "original exceeds the 128 MiB volume limit or has unknown size" : null;
+        if (reason) invalid.push({ key: item.name, name, reason });
+    }
+    if (invalid.length) {
+        throw Object.assign(new Error(invalid.map(x => x.name + ": " + x.reason).join("; ")),
+            { invalid, remaining: entries.length - invalid.length });
     }
     let index = 0;
     while (index < entries.length) {
@@ -68,7 +82,7 @@ export async function* exportLibraryVolumes(db, signal) {
         while (index < entries.length && books.length < MAX_BOOKS) {
             const row = await db.getOriginalBook(entries[index].name);
             signal?.throwIfAborted();
-            if (!row) throw new Error("A book was removed while preparing the backup");
+            if (!row) throw new Error(entries[index].displayName + ": book was removed while preparing the backup");
             const source = row.data;
             const size = source.size ?? source.byteLength;
             if (size > MAX_BYTES) throw new Error("An original exceeds the volume limit");

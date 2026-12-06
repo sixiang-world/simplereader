@@ -85,10 +85,13 @@ self.addEventListener("fetch", event => {
         // Hashed assets can be fetched by their immutable address. For a
         // missing mutable cached resource, only return bytes from this build.
         try {
-            const response = await fetch(request);
+            const response = await fetch(new Request(key, { cache: "no-store", redirect: "error" }));
             const expected = resources.get(key);
-            if (response.ok && validType(url.pathname, response) &&
+            if (response.ok && validType(new URL(key).pathname, response) &&
                 hex(await crypto.subtle.digest("SHA-256", await response.clone().arrayBuffer())) === expected) {
+                // Repair only this generation after validating the exact manifest entry.
+                // A storage quota failure still allows an online read, but not a ready verdict.
+                try { await cache.put(key, response.clone()); } catch { /* online-only */ }
                 return response;
             }
         } catch {

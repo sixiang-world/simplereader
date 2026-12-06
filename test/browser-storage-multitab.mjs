@@ -25,8 +25,9 @@ const setup = async (page) => {
 
 await withBrowserTest(async ({ browser, baseURL }) => {
     process.env.MULTITAB_URL = baseURL;
-    const pageA = await browser.newPage();
-    const pageB = await browser.newPage();
+    const context = await browser.newContext();
+    const pageA = await context.newPage();
+    const pageB = await context.newPage();
     await setup(pageA);
     await setup(pageB);
 
@@ -46,6 +47,13 @@ await withBrowserTest(async ({ browser, baseURL }) => {
         return true;
     }, bookName);
     assert.equal(seeded, true, 'seed failed');
+    assert.equal(await pageB.evaluate(async name => {
+        const { BookshelfDB } = await import('/client/src/modules/bookshelf/bookshelf-db.js');
+        const db = new BookshelfDB();
+        try { return await (await db.getOriginalBook(name))?.data.text(); }
+        finally { db.dispose(); }
+    }, bookName), 'shared original', 'B must see A’s actual stored original before the race');
+
 
     const [saveOutcome, deleteOutcome] = await Promise.all([
         pageA.evaluate(async (name) => {
@@ -69,8 +77,8 @@ await withBrowserTest(async ({ browser, baseURL }) => {
         }, bookName),
     ]);
     // Both operations must terminate with an explicit outcome — no hang.
-    assert.equal(typeof saveOutcome.ok, 'boolean');
-    assert.equal(typeof deleteOutcome.ok, 'boolean');
+    assert.equal(saveOutcome.ok, true, saveOutcome.error);
+    assert.equal(deleteOutcome.ok, true, deleteOutcome.error);
 
     const finalState = await pageB.evaluate(async (name) => {
         const CONFIG = await import('/client/src/config/index.js');
@@ -83,7 +91,8 @@ await withBrowserTest(async ({ browser, baseURL }) => {
             try { return await request(db.transaction(store).objectStore(store).get(key)); }
             finally { db.close(); }
         };
-        return { raw: await read(raw, name), processed: await read(processed, name) };
+        const original = await read(raw, name);
+        return { raw: original ? await original.data.text() : null, processed: await read(processed, name) };
     }, bookName);
     const rawPresent = Boolean(finalState.raw);
     const processedPresent = Boolean(finalState.processed);
@@ -91,7 +100,7 @@ await withBrowserTest(async ({ browser, baseURL }) => {
         `half-book state after concurrent save/delete: raw=${rawPresent} processed=${processedPresent} (save=${JSON.stringify(saveOutcome)} delete=${JSON.stringify(deleteOutcome)})`);
     if (rawPresent) {
         // If the save won, the original File survived alongside its cache.
-        assert.equal(await finalState.raw.data.text(), 'tab a rewrite');
+        assert.equal(finalState.raw, 'tab a rewrite');
         assert.equal(finalState.processed.file_content_chunks[0], 'tab-a-rewrite');
     }
     // Sequential retry after the race must work regardless of who won.
@@ -111,14 +120,7 @@ await withBrowserTest(async ({ browser, baseURL }) => {
     console.log(`two-tab save/delete race: save=${saveOutcome.ok} delete=${deleteOutcome.ok} → consistent ${rawPresent ? 'present' : 'absent'} state, retry OK`);
 
     // ── 2. Upgrade with an old tab holding version 1 open ──
-    // Platform fact (verified on this Chromium): stale connections are
-    // force-closed by the browser during a version upgrade — even when the
-    // old tab registers a no-op onversionchange handler — so a cross-tab
-    // block cannot be reproduced here. Engines that do block hit
-    // DBManager's onblocked → explicit "Database upgrade blocked" error
-    // with a 10s open timeout (db-manager.js #connect). Either way the
-    // operation must end with a definitive bounded outcome, and a retry
-    // after the holder closes must succeed.
+    // The holding tab intentionally keeps a real native connection open.
     const scratch = `multitab-blocked-${Date.now()}`;
     const blockedHolder = await pageB.evaluate(async (name) => {
         const request = (req) => new Promise((resolve, reject) => {
@@ -127,7 +129,7 @@ await withBrowserTest(async ({ browser, baseURL }) => {
         const req = indexedDB.open(name, 1);
         req.onupgradeneeded = () => { req.result.createObjectStore('legacy'); };
         const db = await request(req);
-        db.onversionchange = () => { /* registered but never closes */ };
+        db.onversionchange = () => { window.__versionChangeSeen = true; };
         window.__blockedHolder = db;
         return db.version;
     }, scratch);
@@ -149,10 +151,9 @@ await withBrowserTest(async ({ browser, baseURL }) => {
             try { manager.dispose(); } catch { /* ignore */ }
         }
     }, scratch);
-    if (!upgradeOutcome.ok) {
-        assert.match(upgradeOutcome.message, /blocked|timed out/i,
-            `upgrade against a held connection failed with an unexpected error: ${upgradeOutcome.message}`);
-    }
+    assert.equal(upgradeOutcome.ok, false, 'upgrade must not succeed with the blocker open');
+    assert.match(upgradeOutcome.message, /blocked/i, 'DBManager must surface its actual blocked event');
+    assert.equal(await pageB.evaluate(() => window.__versionChangeSeen), true);
 
     // After the blocker closes, the retry must succeed.
     await pageB.evaluate(() => { window.__blockedHolder.close(); });
@@ -176,7 +177,7 @@ await withBrowserTest(async ({ browser, baseURL }) => {
         });
         return true;
     }, scratch);
-    console.log('upgrade against a held connection ends bounded (explicit error on blocking engines, force-closed on this Chromium); retry after close succeeds');
+    console.log('real second tab blocked the upgrade; explicit error and retry after close verified');
 
     // ── 3. removeAllBooks / removeAllFonts are scoped to their own stores ──
     const scoped = await pageA.evaluate(async () => {
@@ -226,4 +227,5 @@ await withBrowserTest(async ({ browser, baseURL }) => {
 
     await pageA.close();
     await pageB.close();
+    await context.close();
 });

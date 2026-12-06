@@ -37,6 +37,7 @@ const docs = { 'offline-txt.txt': txt, 'offline-book.epub': epub };
 let phase = 'a';
 let disconnected = false;
 let failedReads = 0;
+let staleHelp = false;
 const server = createServer(async (req, res) => {
     try {
         if (disconnected) { req.socket.destroy(); return; }
@@ -54,6 +55,7 @@ const server = createServer(async (req, res) => {
             res.writeHead(404); res.end('intentionally missing candidate translation bundle'); return;
         }
         let body = await readFile(path);
+        if (subpath && staleHelp && pathname === "/help.json") body = Buffer.from("{}");
         if (isRetiring && !trueLegacy && path.endsWith('index.html')) {
             body = Buffer.from(body.toString('utf8').replace(/<meta name="reader-build"[^>]*>/g, ''));
         }
@@ -341,7 +343,25 @@ try {
     }, { cacheName: prefix(reader) + b.build, asset: reader + 'help.json' });
     await page.locator('#reader-offline-status[data-offline-state="failed"]').waitFor({ state: 'attached' });
     assert.deepEqual(await snapshot(page), original);
-    console.log('An incomplete required cache is not advertised as ready');
+    const asset = reader + 'help.json';
+    const repair = () => page.evaluate(async url => {
+        try { const r = await fetch(url, { cache: 'no-store' }); return r.ok; } catch { return false; }
+    }, asset);
+    staleHelp = true;
+    assert.equal(await repair(), false, 'wrong build bytes must never fill the gap');
+    staleHelp = false;
+    assert.equal(await repair(), true, 'exact bytes can repair a missing entry');
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await ready(page, reader, b.build);
+    await browser.close(); browser = null;
+    disconnected = true;
+    await setupBrowser(true);
+    page = await browser.newPage();
+    await landing(page, reader);
+    await ready(page, reader, b.build);
+    assert.equal(await repair(), true, 'verified repair survived a full offline restart');
+    assert.deepEqual(await snapshot(page), original);
+    console.log('Eviction was visible; mismatched bytes rejected, verified asset repaired for an offline cold restart');
 } finally {
     await browser?.close();
     if (server.listening) await new Promise(resolve => server.close(resolve));

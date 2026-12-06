@@ -78,6 +78,22 @@ await withBrowserTest(async ({ browser, baseURL, productionURL }) => {
         assert.deepEqual(restored.conflict, [0, 0, 1]);
         assert.deepEqual(restored.after, restored.before, 'a valid conflict must not replace original, progress or bookmarks');
         assert.deepEqual(restored.v1, [[1, 0, 0], [0, 1, 0]]);
+        const textNames = await from.evaluate(async () => {
+            const { bookshelf } = await import('/client/src/modules/bookshelf/bookshelf.js');
+            const { exportLibraryVolumes, restoreLibraryVolume } = await import('/client/src/modules/bookshelf/library-backup.js');
+            const { writeBookProgress, readBookProgress } = await import('/client/src/core/book-progress.js');
+            const name = 'README';
+            const id = 'book:' + 'f'.repeat(32);
+            await bookshelf.db.putBook(id, new File(['read me'], name, {type:'text/plain'}));
+            writeBookProgress(id, 'bookmarks', '[{"id":"readme"}]');
+            const { value: { blob } } = await exportLibraryVolumes(bookshelf.db).next();
+            await bookshelf.db.removeBook(id);
+            const restored = await restoreLibraryVolume(bookshelf.db, blob);
+            const repeated = await restoreLibraryVolume(bookshelf.db, blob);
+            const original = await bookshelf.db.getOriginalBook(id);
+            return [restored.added, restored.failed.length, repeated.skipped, original.data.name, await original.data.text(), readBookProgress(id,'bookmarks')];
+        });
+        assert.deepEqual(textNames, [1,0,3,'README','read me','[{"id":"readme"}]']);
         const preflight = await from.evaluate(async () => {
             const { exportLibraryVolumes } = await import('/client/src/modules/bookshelf/library-backup.js');
             let reads = 0;
