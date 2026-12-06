@@ -622,7 +622,8 @@ const settings = {
         }
 
         CONFIG.RUNTIME_VARS.STYLE.ui_LANG = lang;
-        document.documentElement.setAttribute("data-lang", CONFIG.RUNTIME_VARS.STYLE.ui_LANG);
+        document.documentElement.lang = lang;
+        document.documentElement.dataset.lang = lang;
         // Force update the CSS variables cache
         CONFIG.RUNTIME_VARS.STYLE.refresh();
 
@@ -757,11 +758,6 @@ const settings = {
                 changeLanguageSelectorItemLanguage($("#setting_ui_language"), lang);
                 changeFontSelectorItemLanguage($("#setting_title_font"), lang);
                 changeFontSelectorItemLanguage($("#setting_body_font"), lang);
-            });
-
-            // Listen to the loadSettings event
-            cbReg.add("loadSettings", () => {
-                this.loadSettings();
             });
 
             // Listen to the applySettings event

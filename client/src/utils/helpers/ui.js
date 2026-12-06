@@ -52,7 +52,8 @@ export function setUIMode(mode, silence = false) {
     localStorage.setItem("UIMode", mode);
     CONFIG.RUNTIME_VARS.STYLE.ui_Mode = theme;
 
-    cbReg.go("loadSettings");
+    // Theme changes use the effective settings for this page. Re-loading would
+    // reapply URL and preset values over explicit edits made since navigation.
     cbReg.go("applySettings");
     document.documentElement.setAttribute("data-theme", theme);
 
