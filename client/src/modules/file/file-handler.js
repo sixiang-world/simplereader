@@ -108,11 +108,17 @@ export class FileHandler {
         return cleared;
     }
 
+    static #currentEpubLayout() {
+        if (!import.meta.env) return "whole";
+        if (CONFIG.CONST_CONFIG.EPUB_ORIGINAL_LAYOUT) return "original";
+        return CONFIG.CONST_CONFIG.EPUB_CHAPTER_MODE ? "chapter" : "whole";
+    }
+
     /**
      * A picker, drop or system launch can arrive while another book is open.
      * Prepare with a separate signal and promote only once it can be shown.
      */
-    static async openLaunchedEpub(file) {
+    static async openLaunchedEpub(file, layout = this.#currentEpubLayout()) {
         const controller = new AbortController();
         this.#pendingLaunch?.abort();
         this.#pendingLaunch = controller;
@@ -126,17 +132,19 @@ export class FileHandler {
             controller.signal.throwIfAborted();
         };
         try {
-            const pkg = await this.#openReadableEpubPackage(file, controller.signal);
-            return await this.openEpubFile(file, controller.signal, activate, pkg);
+            // Preserve the classic whole-book reader's archive path; the
+            // chapter and publisher modes keep their on-demand worker.
+            const pkg = await this.#openReadableEpubPackage(file, controller.signal, layout === "whole" ? null : openEpubArchive);
+            return await this.openEpubFile(file, controller.signal, activate, pkg, layout);
         } finally {
             if (this.#pendingLaunch === controller) this.#pendingLaunch = null;
             if (this.#loadController !== controller) controller.abort();
         }
     }
 
-    static async #openReadableEpubPackage(file, signal) {
+    static async #openReadableEpubPackage(file, signal, archive = openEpubArchive) {
         try {
-            const pkg = await EpubConverter.openPackage(file, { signal, archive: openEpubArchive });
+            const pkg = await EpubConverter.openPackage(file, { signal, archive });
             if (pkg.chapters.some(chapter => pkg.zip.file(chapter.path))) return pkg;
 
             // An image-only fixed-layout book may have no chapters in the
@@ -303,11 +311,12 @@ export class FileHandler {
                 this.#notifyEpubFiles(CONFIG.RUNTIME_VARS.STYLE.ui_notification_text_epubTooLarge, [file.name]);
                 return;
             }
+            const layout = this.#currentEpubLayout();
             try {
-                await this.openLaunchedEpub(file);
+                await this.openLaunchedEpub(file, layout);
             } catch (error) {
                 if (error?.name === "AbortError") return;
-                if (error?.code === "EPUB_INVALID_PACKAGE" || !CONFIG.CONST_CONFIG.EPUB_ORIGINAL_LAYOUT) {
+                if (error?.code === "EPUB_INVALID_PACKAGE" || layout !== "original") {
                     this.#notifyEpubFiles(CONFIG.RUNTIME_VARS.STYLE.ui_notification_text_epubInvalid, [file.name]);
                 } else {
                     this.#reportPublicationError(error);
@@ -798,10 +807,10 @@ export class FileHandler {
      * @param {File} file - The EPUB file
      * @returns {Promise<void>}
      */
-    static async openEpubFile(file, signal = FileHandler.beginLoad(), activate = null, preparedPackage = null) {
+    static async openEpubFile(file, signal = FileHandler.beginLoad(), activate = null, preparedPackage = null, layout = this.#currentEpubLayout()) {
         // Sample once for this open. Toggling settings must not replace a book
         // that's already being read or interrupt an in-flight chapter.
-        if (import.meta.env && CONFIG.CONST_CONFIG.EPUB_ORIGINAL_LAYOUT) {
+        if (layout === "original") {
             try {
                 const {openPublicationSession} = await import("../reader/publication-session.js");
                 const pkg = preparedPackage ?? await EpubConverter.openPackage(file, { signal, archive: openEpubArchive });
@@ -841,7 +850,7 @@ export class FileHandler {
                 this.#reportPublicationError(error); return false;
             }
         }
-        if (!import.meta.env || !CONFIG.CONST_CONFIG.EPUB_CHAPTER_MODE) {
+        if (layout === "whole") {
             try {
                 await this.handleEpubFile(file, signal, activate, preparedPackage);
                 return true;
