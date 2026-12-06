@@ -1030,6 +1030,37 @@ export function initReader() {
     const content = CONFIG.DOM_ELEMENT.CONTENT_CONTAINER;
     content.removeEventListener("reader-title-navigation", handleTitleNavigation);
     content.addEventListener("reader-title-navigation", handleTitleNavigation);
+    // Save after native scrolling actually moved the viewport. A wheel callback can run
+    // before paint, and must not treat a previous TOC jump as the user's new position.
+    let manualScroll = null, progressFrame = 0;
+    const markManualScroll = () => {
+        if (CONFIG.VARS.INIT || !CONFIG.VARS.IS_BOOK_OPENED || CONFIG.VARS.EPUB_SESSION?.isOriginal) return;
+        manualScroll = {
+            book: CONFIG.VARS.BOOK_ID,
+            chunks: CONFIG.VARS.FILE_CONTENT_CHUNKS,
+            page: CONFIG.VARS.CURRENT_PAGE,
+            expires: performance.now() + 1500,
+        };
+    };
+    const cancelManualScroll = () => { manualScroll = null; };
+    document.addEventListener("pointerdown", cancelManualScroll, true);
+    document.addEventListener("keydown", cancelManualScroll, true);
+    content.addEventListener("touchmove", (event) => {
+        if (event.isTrusted) markManualScroll();
+    }, { passive: true });
+    content.addEventListener("scroll", () => {
+        if (!manualScroll || progressFrame) return;
+        progressFrame = requestAnimationFrame(() => {
+            progressFrame = 0;
+            const manual = manualScroll;
+            if (manual && performance.now() <= manual.expires && CONFIG.VARS.IS_BOOK_OPENED && !CONFIG.VARS.INIT &&
+                manual.book === CONFIG.VARS.BOOK_ID && manual.chunks === CONFIG.VARS.FILE_CONTENT_CHUNKS &&
+                manual.page === CONFIG.VARS.CURRENT_PAGE && content.style.visibility === "visible") {
+                GetScrollPositions(true, true);
+            }
+        });
+    }, { passive: true });
+
     /**
      * Handle scroll events for reading progress
      */
@@ -1061,17 +1092,7 @@ export function initReader() {
 
             // Allow scroll events for the content container and TOC container
             if (isElementInContainer(target, [CONTENT_CONTAINER, TOC_CONTAINER])) {
-                if (isElementInContainer(target, CONTENT_CONTAINER)) {
-                    if (!CONFIG.VARS.INIT && e.isTrusted) {
-                        const bookId = CONFIG.VARS.BOOK_ID;
-                        const chunks = CONFIG.VARS.FILE_CONTENT_CHUNKS;
-                        requestAnimationFrame(() => {
-                            if (bookId === CONFIG.VARS.BOOK_ID && chunks === CONFIG.VARS.FILE_CONTENT_CHUNKS) {
-                                GetScrollPositions();
-                            }
-                        });
-                    }
-                }
+                if (e.isTrusted && isElementInContainer(target, CONTENT_CONTAINER)) markManualScroll();
                 return;
             }
 
@@ -1251,8 +1272,32 @@ export function initReader() {
             progressBar.setAttribute("aria-valuetext", progressBar.value + "%");
             if (CONFIG.VARS.EPUB_SESSION?.isOriginal) seek(progressBar.valueAsNumber);
         });
+        let mouseSeek = null;
+        progressBar.addEventListener("mousedown", (event) => {
+            if (event.button !== 0 || CONFIG.VARS.EPUB_SESSION?.isOriginal) return;
+            mouseSeek = { x: event.clientX, chunks: CONFIG.VARS.FILE_CONTENT_CHUNKS };
+        });
+        window.addEventListener("blur", () => { mouseSeek = null; });
+        window.addEventListener("mouseup", (event) => {
+            if (event.button !== 0 || !mouseSeek) return;
+            const gesture = mouseSeek;
+            const x = event.clientX;
+            // Gecko can dispatch change before the drag ends. Applying the book's
+            // resolved value there rewrites the native thumb during its gesture.
+            requestAnimationFrame(() => {
+                if (mouseSeek !== gesture) return;
+                mouseSeek = null;
+                if (gesture.chunks !== CONFIG.VARS.FILE_CONTENT_CHUNKS) return;
+                const rect = progressBar.getBoundingClientRect();
+                if (!rect.width) return;
+                const padding = 8; // Half the native thumb, so both ends remain reachable.
+                const value = Math.abs(x - gesture.x) < 3 ? progressBar.valueAsNumber :
+                    Math.max(0, Math.min(100, ((x - rect.left - padding) / Math.max(1, rect.width - padding * 2)) * 100));
+                seek(value);
+            });
+        });
         progressBar.addEventListener("change", () => {
-            if (!CONFIG.VARS.EPUB_SESSION?.isOriginal) seek(progressBar.valueAsNumber);
+            if (!mouseSeek && !CONFIG.VARS.EPUB_SESSION?.isOriginal) seek(progressBar.valueAsNumber);
         });
         progressBar.addEventListener("keydown", (event) => {
             if (event.altKey || event.ctrlKey || event.metaKey) return;

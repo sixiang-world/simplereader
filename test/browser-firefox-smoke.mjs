@@ -20,8 +20,9 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { firefox } from 'playwright-core';
 import { createServer as createViteServer } from 'vite';
+import { assertReaderFullProgress } from './helpers/reader-full-progress.mjs';
 
-const executablePath = firefox.executablePath();
+const executablePath = process.env.FIREFOX_EXECUTABLE_PATH || firefox.executablePath();
 if (!executablePath || !existsSync(executablePath)) {
     console.log('Firefox Web smoke: UNVERIFIED — no Firefox build found (install with `pnpm exec playwright-core install firefox`). Chromium remains the enforced gate.');
     process.exit(0);
@@ -36,7 +37,7 @@ let browser;
 try {
     await vite.listen();
     const baseURL = `http://127.0.0.1:${vite.httpServer.address().port}`;
-    browser = await firefox.launch({ headless: true });
+    browser = await firefox.launch({ headless: true, executablePath });
     const context = await browser.newContext();
     const page = await context.newPage();
     const errors = [];
@@ -94,7 +95,8 @@ try {
 
     assert.deepEqual(errors, [], 'page errors during Firefox smoke');
     await context.close();
-    console.log('Firefox Web smoke passed: boot, real TXT import, TOC, search dialog, settings menu');
+    await assertReaderFullProgress({ browser, baseURL });
+    console.log('Firefox Web smoke passed: boot, real TXT import, TOC, search/settings, whole-book progress and real mouse drag');
 } finally {
     await browser?.close();
     await vite.close();
