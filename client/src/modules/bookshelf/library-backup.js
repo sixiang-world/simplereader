@@ -1,5 +1,5 @@
 import { guardedEpubArchive, epubLimits } from "../../../../shared/core/file/epub-budget.js";
-import { progressFields, readBookProgress, seedRestoredBookProgress } from "../../core/book-progress.js";
+import { progressFields, readBookProgress, seedRestoredBookProgress, withBookProgressMutation } from "../../core/book-progress.js";
 
 const FORMAT = "simplereader-library";
 const MAX_BYTES = 128 * 1024 * 1024;
@@ -64,6 +64,36 @@ function checkManifest(manifest) {
 
 function stableId(row) {
     return /^book:[a-f0-9]{32}$/.test(row.name) ? row.name.slice(5) : row.backupId;
+}
+
+/** A receipt asserts that every original of that volume remains in the shelf. */
+export async function getVolumeReceiptState(db, result, storage = localStorage) {
+    const { setId, index, total } = result.volume;
+    const prefix = `simplereader:backup-set:${setId}:${total}:`;
+    const currentReceipt = !result.cancelled && !result.failed.length && result.receipt.length > 0
+        ? JSON.stringify(result.receipt) : null;
+    // An exhausted localStorage must not hide what was verified for this import.
+    let saved = true;
+    if (currentReceipt) {
+        try { storage.setItem(prefix + index, currentReceipt); }
+        catch { saved = false; }
+    }
+    const originals = new Map((await db.listBackupBooks()).map(row => [stableId(row), row.originalRevision ?? null]));
+    const present = [], missing = [];
+    const legacy = [];
+    for (let i = 1; i <= total; i++) {
+        const entry = i === index && currentReceipt || storage.getItem(prefix + i);
+        if (entry === "1") legacy.push(i);
+        let verified = false;
+        try {
+            const books = JSON.parse(entry);
+            verified = Array.isArray(books) && books.length > 0 && books.length <= MAX_BOOKS &&
+                books.every(record => Array.isArray(record) && record.length === 2 && originals.has(record[0]) &&
+                    originals.get(record[0]) === record[1]);
+        } catch { /* Missing, old or unreadable receipts do not prove completeness. */ }
+        (verified ? present : missing).push(i);
+    }
+    return { present, missing, legacy, saved };
 }
 
 export async function* exportLibraryVolumes(db, signal, excluded = new Set()) {
@@ -147,7 +177,10 @@ export async function restoreLibraryVolume(db, file, signal) {
         if (!manifestBytes || manifestBytes.byteLength > MAX_MANIFEST_BYTES) throw new Error("Invalid library backup manifest size");
         const manifest = JSON.parse(new TextDecoder().decode(manifestBytes));
         checkManifest(manifest);
-        if (manifest.volume) report.volume = manifest.volume;
+        if (manifest.volume) {
+            report.volume = manifest.volume;
+            report.receipt = [];
+        }
         // Legacy filename keys remain untouched on disk. Their assigned portable
         // identity points back to the same row when restoring into the source shelf.
         const aliases = new Map((await db.listBackupBooks()).map(row => [stableId(row), row.name]));
@@ -160,32 +193,43 @@ export async function restoreLibraryVolume(db, file, signal) {
                 if (bytes.byteLength !== book.size || await digest(bytes) !== book.sha256) throw new Error("Original checksum mismatch");
                 const identity = manifest.version === 1 ? book.id : book.bookId;
                 const name = aliases.get(identity) ?? `book:${identity}`;
-                const existing = await db.getOriginalBook(name);
-                if (existing) {
-                    const original = existing.data instanceof Blob ? await existing.data.arrayBuffer() : existing.data;
-                    if (await digest(original) !== book.sha256) throw Object.assign(new Error("Library backup identifier already exists with different content"), { code: "conflict" });
-                    // Restoring is additive: never replace a reader's newer or cleared state.
-                    report.skipped++;
-                    continue;
-                }
-                const restoredProgress = cleanProgress(book.progress);
-                signal?.throwIfAborted();
-                const added = await db.restoreOriginalBook({
-                    name, data: new File([bytes], book.name, { type: book.epub ? "application/epub+zip" : "text/plain" }),
-                    displayName: book.name, backupDigest: book.sha256,
-                    restoredProgress, is_epub: book.epub, isEastern: book.eastern, isFromLocal: true, processed: false,
-                }, signal);
-                if (added) {
-                    seedRestoredBookProgress(name, restoredProgress, { newlyInserted: true });
-                    report.added++;
-                } else {
-                    report.skipped++;
-                }
+                // Keep post-commit progress seeding in the same cross-tab
+                // critical section as deletion and bookmark edits.
+                await withBookProgressMutation(async () => {
+                    signal?.throwIfAborted();
+                    const existing = await db.getOriginalBook(name);
+                    if (existing) {
+                        const original = existing.data instanceof Blob ? await existing.data.arrayBuffer() : existing.data;
+                        if (await digest(original) !== book.sha256) throw Object.assign(new Error("Library backup identifier already exists with different content"), { code: "conflict" });
+                        // Restoring is additive: never replace a reader's newer or cleared state.
+                        report.receipt?.push([identity, existing.originalRevision ?? null]);
+                        report.skipped++;
+                        return;
+                    }
+                    const restoredProgress = cleanProgress(book.progress);
+                    signal?.throwIfAborted();
+                    const originalRevision = crypto.randomUUID();
+                    const added = await db.restoreOriginalBook({
+                        name, originalRevision, data: new File([bytes], book.name, { type: book.epub ? "application/epub+zip" : "text/plain" }),
+                        displayName: book.name, backupDigest: book.sha256,
+                        restoredProgress, is_epub: book.epub, isEastern: book.eastern, isFromLocal: true, processed: false,
+                    }, signal);
+                    if (added) {
+                        seedRestoredBookProgress(name, restoredProgress, { newlyInserted: true });
+                        report.receipt?.push([identity, originalRevision]);
+                        report.added++;
+                    } else {
+                        const winner = await db.getOriginalBook(name);
+                        if (winner?.backupDigest === book.sha256) report.receipt?.push([identity, winner.originalRevision ?? null]);
+                        report.skipped++;
+                    }
+                });
             } catch (error) {
                 if (signal?.aborted) return { ...report, cancelled: true };
                 report.failed.push({ name: book.name, error });
             }
         }
+        if (report.receipt && report.receipt.length !== manifest.books.length) report.receipt = [];
         return signal?.aborted ? { ...report, cancelled: true } : report;
     } catch (error) {
         if (signal?.aborted) return { ...report, cancelled: true };

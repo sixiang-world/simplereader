@@ -3,17 +3,52 @@ const legacySuffix = { line: "", progress: "_progressText", finished: "_isFinish
 const sessions = new Map();
 const generationKey = bookId => key(bookId, "generation");
 
-export function beginBookProgressSession(bookId) {
-    if (bookId) sessions.set(bookId, localStorage.getItem(generationKey(bookId)));
+// Storage markers are useful for synchronous scrolling, but may fail at
+// quota. Bookmarks and deletion also serialize around the original on disk.
+const mutationLock = "simplereader:book-progress-mutation";
+const invalidation = typeof window !== "undefined" && typeof BroadcastChannel === "function"
+    ? new BroadcastChannel(mutationLock) : null;
+invalidation?.unref?.();
+invalidation?.addEventListener("message", ({data}) => {
+    const session = sessions.get(data?.bookId);
+    if (session && session.generation === data.generation) session.deleted = true;
+});
+
+export function withBookProgressMutation(run) {
+    return globalThis.navigator?.locks?.request ? navigator.locks.request(mutationLock, run) : Promise.resolve().then(run);
+}
+
+export function beginBookProgressSession(bookId, revision) {
+    if (bookId) sessions.set(bookId, { generation: localStorage.getItem(generationKey(bookId)), revision, deleted: false });
+}
+
+export function getBookProgressSession(bookId) {
+    return sessions.get(bookId);
 }
 
 export function isBookProgressSessionCurrent(bookId) {
-    return !sessions.has(bookId) || sessions.get(bookId) === localStorage.getItem(generationKey(bookId));
+    const session = sessions.get(bookId);
+    return !session || (!session.deleted && session.generation === localStorage.getItem(generationKey(bookId)));
 }
 
 export function markBookProgressDeleted(bookId) {
-    localStorage.setItem(generationKey(bookId), crypto.randomUUID());
-    clearBookProgress(bookId);
+    if (sessions.has(bookId)) sessions.get(bookId).deleted = true;
+    try {
+        const previous = localStorage.getItem(generationKey(bookId));
+        invalidation?.postMessage({bookId, generation: previous});
+        localStorage.setItem(generationKey(bookId), crypto.randomUUID());
+        clearBookProgress(bookId);
+        return true;
+    } catch {
+        // IndexedDB has already committed. Make room without touching other
+        // books, and reattempt tombstones. A denied retry is reported separately.
+        try {
+            for (const field of progressFields) localStorage.removeItem(key(bookId, field));
+            localStorage.setItem(generationKey(bookId), crypto.randomUUID());
+            clearBookProgress(bookId);
+            return true;
+        } catch { return false; }
+    }
 }
 
 export const progressFields = ["line", "progress", "finished", "opened", "position", "bookmarks"];

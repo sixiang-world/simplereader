@@ -1,5 +1,5 @@
 import * as CONFIG from "../../config/index.js";
-import { exportLibraryVolumes, restoreLibraryVolume } from "./library-backup.js";
+import { exportLibraryVolumes, getVolumeReceiptState, restoreLibraryVolume } from "./library-backup.js";
 
 export function installBackupControls(container, db, refresh) {
     const label = key => getComputedStyle(document.documentElement).getPropertyValue(`--ui_library_backup_${key}`).trim();
@@ -166,13 +166,12 @@ export function installBackupControls(container, db, refresh) {
             let volumesText = "";
             if (result.volume) {
                 const { setId, index, total } = result.volume;
-                const prefix = `simplereader:backup-set:${setId}:${total}:`;
                 try {
-                    if (!result.cancelled && !result.failed.length) localStorage.setItem(prefix + index, "1");
-                    const present = [], missing = [];
-                    for (let i = 1; i <= total; i++) (localStorage.getItem(prefix + i) ? present : missing).push(i);
+                    const { present, missing, legacy, saved } = await getVolumeReceiptState(db, result);
                     const describe = values => values.length > 24 ? values.slice(0, 24).join(", ") + ` … (${label("total")} ${values.length})` : values.join(", ");
                     volumesText = ` · ${label("volume")} ${index}/${total} (${setId.slice(0,8)}) · ${label("received")}: ${describe(present) || "0"} · ${label("missing")}: ${describe(missing) || "0"}`;
+                    if (legacy.length) volumesText += ` · ${label("legacy_receipt")}: ${describe(legacy)}`;
+                    if (!saved) volumesText += " · " + label("untracked");
                 } catch {
                     volumesText = ` · ${label("volume")} ${index}/${total} · ${label("untracked")}`;
                 }

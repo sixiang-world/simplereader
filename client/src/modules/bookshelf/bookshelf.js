@@ -1,4 +1,4 @@
-import { allocateBookId, associateBookFile, processedOriginalRevision } from "../file/book-identity.js";
+import { allocateBookId, associateBookFile, getBookRevision, processedOriginalRevision } from "../file/book-identity.js";
 /**
  * @fileoverview Bookshelf module for managing book storage and display
  *
@@ -38,7 +38,7 @@ import { isVariableDefined, getSizePrecise, removeFileExtension, convertUTCTimes
 import { showLoadingScreen, hideLoadingScreen, resetUI, resetVars, delegateScroll } from "../../utils/helpers/ui.js";
 import { setBookLastReadTimestamp, getBookLastReadTimestamp } from "../../utils/helpers/bookshelf.js";
 import { getProgressText, getIsBookFinished } from "../../utils/helpers/reader.js";
-import { beginBookProgressSession, markBookProgressDeleted, seedRestoredBookProgress } from "../../core/book-progress.js";
+import { beginBookProgressSession, markBookProgressDeleted, seedRestoredBookProgress, withBookProgressMutation } from "../../core/book-progress.js";
 import { installBackupControls } from "./library-backup-ui.js";
 import { BookshelfDB } from "./bookshelf-db.js";
 export { BookshelfDB };
@@ -150,7 +150,7 @@ export const bookshelf = {
                 if (book) {
                     if (!CONFIG.CONST_CONFIG.ANONYMOUS_MODE) {
                         seedRestoredBookProgress(fname, fetchedBook.restoredProgress);
-                        beginBookProgressSession(fname);
+                        beginBookProgressSession(fname, fetchedBook.originalRevision ?? null);
                     }
                     if (book instanceof File) {
                         book[this._CACHE_FLAG_] = true;
@@ -295,7 +295,7 @@ export const bookshelf = {
                         const bookId = CONFIG.CONST_CONFIG.ANONYMOUS_MODE ? null : allocateBookId(file);
                         if (!bookId) return file;
                         await this.db.putBook(bookId, file, isFromLocal, isOnServer);
-                        beginBookProgressSession(bookId);
+                        beginBookProgressSession(bookId, getBookRevision(file));
                         if (!CONFIG.CONST_CONFIG.ANONYMOUS_MODE && !(await this.db.isBookExist(bookId))) {
                             PopupManager.showNotification({
                                 iconName: "ERROR",
@@ -341,8 +341,11 @@ export const bookshelf = {
      */
     async removeBook(fname, onSucc = null) {
         if (!this.enabled) return false;
-        await this.db.removeBook(fname);
-        if (onSucc) onSucc();
+        const cleaned = await withBookProgressMutation(async () => {
+            await this.db.removeBook(fname);
+            return markBookProgressDeleted(fname);
+        });
+        if (onSucc) onSucc(cleaned);
         return true;
     },
 
@@ -521,9 +524,7 @@ export const bookshelf = {
             e.originalEvent.stopPropagation();
 
             const card = $(e.currentTarget).closest(".book");
-            this.removeBook(bookInfo.name, () => {
-                // Clear immediately after the deletion commits, not after the UI animation.
-                markBookProgressDeleted(bookInfo.name);
+            this.removeBook(bookInfo.name, cleaned => {
                 let b = card;
                 b.fadeOut(300, () => {
                     b.remove();
@@ -543,10 +544,9 @@ export const bookshelf = {
 
                 PopupManager.showNotification({
                     iconName: "DELETE_BOOK",
-                    text: CONFIG.RUNTIME_VARS.STYLE.ui_notification_text_deleteBook.replace(
-                        "xxx",
-                        `"${truncateText(bookInfo.displayName ?? bookInfo.name)}"`
-                    ),
+                    text: cleaned ? CONFIG.RUNTIME_VARS.STYLE.ui_notification_text_deleteBook.replace(
+                        "xxx", `"${truncateText(bookInfo.displayName ?? bookInfo.name)}"`
+                    ) : CONFIG.RUNTIME_VARS.STYLE.ui_notification_text_deletedProgressPending,
                 });
             }).catch(error => {
                 console.error("Book deletion failed", error);
@@ -995,21 +995,24 @@ export const bookshelf = {
                 title: CONFIG.RUNTIME_VARS.STYLE.ui_removeAllBooks_confirm_title,
                 text: CONFIG.RUNTIME_VARS.STYLE.ui_removeAllBooks_confirm_text,
                 onConfirm: async () => {
-                    let removed;
+                    let cleaned = true;
                     try {
-                        removed = await this.db.removeAllBooks({ returnBookIds: true });
+                        await withBookProgressMutation(async () => {
+                            const removed = await this.db.removeAllBooks({ returnBookIds: true });
+                            for (const id of removed) if (!markBookProgressDeleted(id)) cleaned = false;
+                        });
                     } catch (error) {
                         console.error("Library deletion failed", error);
                         PopupManager.showNotification({ iconName: "ERROR", iconColor: "error", text: CONFIG.RUNTIME_VARS.STYLE.ui_notification_text_deleteFailed });
                         return;
                     }
-                    for (const id of removed) markBookProgressDeleted(id);
                     $(".booklist").empty();
                     CONFIG.VARS.ALL_BOOKS_INFO = {};
                     $(".booklist").trigger("contentchange");
                     PopupManager.showNotification({
                         iconName: "DELETE_ALL_BOOKS",
-                        text: CONFIG.RUNTIME_VARS.STYLE.ui_notification_text_deleteAllBooks,
+                        text: cleaned ? CONFIG.RUNTIME_VARS.STYLE.ui_notification_text_deleteAllBooks :
+                            CONFIG.RUNTIME_VARS.STYLE.ui_notification_text_deletedProgressPending,
                     });
                 },
             });

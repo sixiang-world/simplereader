@@ -2,7 +2,7 @@ import * as CONFIG from "../../config/index.js";
 import { cbReg } from "../../../../shared/core/callback/callback-registry.js";
 import { parseSourcePosition, resolveSourcePosition } from "../../../../shared/core/text/source-position.js";
 import { parseEpubPosition, resolveEpubPosition } from "../epub/epub-position.js";
-import { readBookProgress, writeBookProgress } from "../../core/book-progress.js";
+import { readBookProgress, writeBookProgress, getBookProgressSession, isBookProgressSessionCurrent, withBookProgressMutation } from "../../core/book-progress.js";
 import { setHistory } from "../../utils/helpers/reader.js";
 import { beginReadingJump, resetReadingJumps, refreshReadingJumps } from "./reading-jumps.js";
 import { search } from "./search.js";
@@ -143,12 +143,13 @@ export function refreshBookmarkControls(reader) {
         setToolbarName(trigger, name);
     }
     const bookId = CONFIG.VARS.BOOK_ID;
+    const reading = getBookProgressSession(bookId);
     const epub = CONFIG.VARS.EPUB_SESSION;
     const allowBookmarks = Boolean(supportsBookmarks());
     root.toggleAttribute("data-reader-epub-menu", Boolean(epub));
     if (epub) CONFIG.DOM_ELEMENT.CONTENT_CONTAINER.dataset.epubChapter = epub.index;
     else CONFIG.DOM_ELEMENT.CONTENT_CONTAINER.removeAttribute("data-epub-chapter");
-    if (active?.bookId === bookId && active.epub === epub && active.allowBookmarks === allowBookmarks) {
+    if (active?.bookId === bookId && active.epub === epub && active.allowBookmarks === allowBookmarks && active.reading === reading) {
         if (details.open) active.refreshContents();
         return;
     }
@@ -197,7 +198,7 @@ export function refreshBookmarkControls(reader) {
         if (details.open) renderChapters();
     });
     const panel = {
-        bookId, epub, allowBookmarks,
+        bookId, epub, allowBookmarks, reading,
         refreshContents() { renderChapters(); },
         stop() { jumpRequest?.abort(); observer.disconnect(); lifetime.abort(); },
     };
@@ -271,31 +272,47 @@ export function refreshBookmarkControls(reader) {
     }
 
     function announce(key) { statusKey = key; refreshLabels(); }
-    function save(entries) {
+    // Capture this reader's exact original, not whichever file might be
+    // restored into the same row later. Read and update inside one cross-tab lock.
+    async function save(change) {
         if (!canSave()) return false;
         try {
-            const encoded = JSON.stringify(entries);
-            // This is the same field budget already enforced by ZIP backup.
-            if (encoded.length > 128 * 1024) throw new Error("Bookmark storage is full");
-            if (writeBookProgress(bookId, bookmarkField, encoded)) return true;
-            announce("unavailable");
-            return false;
+            return await withBookProgressMutation(async () => {
+                if (!canSave()) return false;
+                const { bookshelf } = await import("../bookshelf/bookshelf.js");
+                const original = await bookshelf.db.getOriginalBook(bookId);
+                if (!canSave()) return false;
+                if (!reading || getBookProgressSession(bookId) !== reading || !original ||
+                    (original.originalRevision ?? null) !== reading.revision || !isBookProgressSessionCurrent(bookId)) {
+                    announce("original_changed");
+                    return false;
+                }
+                const entries = change(bookmarksFor(bookId));
+                if (!entries) return false;
+                const encoded = JSON.stringify(entries);
+                if (encoded.length > 128 * 1024) throw new Error("Bookmark storage is full");
+                if (writeBookProgress(bookId, bookmarkField, encoded)) return true;
+                announce("original_changed");
+                return false;
+            });
         } catch {
             announce("error");
             return false;
         }
     }
 
-    add.onclick = () => {
+    add.onclick = async () => {
         if (!canSave()) return;
         const anchor = visibleAnchor();
         if (!anchor) { announce("no_position"); return; }
-        const all = bookmarksFor(bookId);
-        if (all.some(item => anchorKey(item.position) === anchorKey(anchor.position))) {
-            announce("duplicate");
-            return;
-        }
-        if (save([...all, { id: crypto.randomUUID(), position: anchor.position, title: passageTitle(anchor.chunk) }])) {
+        if (await save(all => {
+            if (all.some(item => anchorKey(item.position) === anchorKey(anchor.position))) {
+                announce("duplicate");
+                return null;
+            }
+            return [...all, { id: crypto.randomUUID(), position: anchor.position, title: passageTitle(anchor.chunk) }];
+        })) {
+            if (!canSave()) return;
             renderList();
             announce("added");
         }
@@ -345,9 +362,10 @@ export function refreshBookmarkControls(reader) {
                     summary.focus({ preventScroll: true });
                 }
             };
-            remove.onclick = () => {
+            remove.onclick = async () => {
                 if (!canSave()) return;
-                if (save(bookmarksFor(bookId).filter(item => item.id !== bookmark.id))) {
+                if (await save(all => all.filter(item => item.id !== bookmark.id))) {
+                    if (!canSave()) return;
                     renderList();
                     announce("removed");
                     (links[Math.min(index, links.length - 1)]?.[1] ?? add).focus({ preventScroll: true });

@@ -447,6 +447,8 @@
     --ui_reader_bookmark_error_en: Could not save bookmark;
     --ui_reader_bookmark_empty_zh: 这本书还没有书签;
     --ui_reader_bookmark_empty_en: No bookmarks for this book;
+    --ui_reader_bookmark_original_changed_zh: 原书已删除或替换，重新打开后才能修改书签;
+    --ui_reader_bookmark_original_changed_en: Book deleted or replaced. Reopen the book to edit bookmarks.;
     --ui_reader_bookmark_unavailable_zh: 找不到这个书签的位置，未跳转;
     --ui_reader_bookmark_unavailable_en: Bookmark position unavailable, no jump;
     --ui_reader_bookmark_no_position_zh: 屏幕上没有可标记的正文;
@@ -505,6 +507,8 @@
     --ui_library_backup_cancelled_en: Restore stopped, already added books were kept;
     --ui_library_backup_legacy_zh: 本卷已处理；旧备份无法判断是否缺卷;
     --ui_library_backup_legacy_en: Volume restored, this older backup cannot report missing volumes;
+    --ui_library_backup_legacy_receipt_zh: 旧版回执无法核验，请重新导入这些卷;
+    --ui_library_backup_legacy_receipt_en: Reimport these volumes to verify old receipts;
     --ui_library_backup_volume_zh: 当前卷;
     --ui_library_backup_volume_en: Volume;
     --ui_library_backup_received_zh: 已恢复卷;
@@ -626,6 +630,9 @@
     --ui_notification_text_settingsReset: "";
     --ui_notification_text_settingsReset_zh: 设置已重置;
     --ui_notification_text_settingsReset_en: Settings have been reset;
+    --ui_notification_text_deletedProgressPending: "";
+    --ui_notification_text_deletedProgressPending_zh: 书籍已删除；限于本地存储，部分阅读记录暂未清理。可释放本地空间，再从备份恢复记录。;
+    --ui_notification_text_deletedProgressPending_en: Books deleted. Some reading records could not be cleared. Free local space and restore from backup to recover those records.;
     --ui_notification_text_deleteFailed: "";
     --ui_notification_text_deleteFailed_zh: 删除失败，书籍未移除，请重试。;
     --ui_notification_text_deleteFailed_en: Could not delete books. They were not removed. Please retry.;
@@ -1028,6 +1035,7 @@
     --ui_reader_bookmark_remove: var(--ui_reader_bookmark_remove_zh);
     --ui_reader_bookmark_error: var(--ui_reader_bookmark_error_zh);
     --ui_reader_bookmark_empty: var(--ui_reader_bookmark_empty_zh);
+    --ui_reader_bookmark_original_changed: var(--ui_reader_bookmark_original_changed_zh);
     --ui_reader_bookmark_unavailable: var(--ui_reader_bookmark_unavailable_zh);
     --ui_reader_bookmark_no_position: var(--ui_reader_bookmark_no_position_zh);
     --ui_reader_bookmark_added: var(--ui_reader_bookmark_added_zh);
@@ -1057,6 +1065,7 @@
     --ui_library_backup_stopping: var(--ui_library_backup_stopping_zh);
     --ui_library_backup_cancelled: var(--ui_library_backup_cancelled_zh);
     --ui_library_backup_legacy: var(--ui_library_backup_legacy_zh);
+    --ui_library_backup_legacy_receipt: var(--ui_library_backup_legacy_receipt_zh);
     --ui_library_backup_volume: var(--ui_library_backup_volume_zh);
     --ui_library_backup_received: var(--ui_library_backup_received_zh);
     --ui_library_backup_missing: var(--ui_library_backup_missing_zh);
@@ -1101,6 +1110,7 @@
     --ui_notification_text_bookAdded: var(--ui_notification_text_bookAdded_zh);
     --ui_notification_text_failedToOpen: var(--ui_notification_text_failedToOpen_zh);
     --ui_notification_text_settingsReset: var(--ui_notification_text_settingsReset_zh);
+    --ui_notification_text_deletedProgressPending: var(--ui_notification_text_deletedProgressPending_zh);
     --ui_notification_text_deleteFailed: var(--ui_notification_text_deleteFailed_zh);
     --ui_notification_text_deleteBook: var(--ui_notification_text_deleteBook_zh);
     --ui_notification_text_deleteAllBooks: var(--ui_notification_text_deleteAllBooks_zh);
@@ -1294,6 +1304,7 @@
     --ui_reader_bookmark_remove: var(--ui_reader_bookmark_remove_en);
     --ui_reader_bookmark_error: var(--ui_reader_bookmark_error_en);
     --ui_reader_bookmark_empty: var(--ui_reader_bookmark_empty_en);
+    --ui_reader_bookmark_original_changed: var(--ui_reader_bookmark_original_changed_en);
     --ui_reader_bookmark_unavailable: var(--ui_reader_bookmark_unavailable_en);
     --ui_reader_bookmark_no_position: var(--ui_reader_bookmark_no_position_en);
     --ui_reader_bookmark_added: var(--ui_reader_bookmark_added_en);
@@ -1323,6 +1334,7 @@
     --ui_library_backup_stopping: var(--ui_library_backup_stopping_en);
     --ui_library_backup_cancelled: var(--ui_library_backup_cancelled_en);
     --ui_library_backup_legacy: var(--ui_library_backup_legacy_en);
+    --ui_library_backup_legacy_receipt: var(--ui_library_backup_legacy_receipt_en);
     --ui_library_backup_volume: var(--ui_library_backup_volume_en);
     --ui_library_backup_received: var(--ui_library_backup_received_en);
     --ui_library_backup_missing: var(--ui_library_backup_missing_en);
@@ -1367,6 +1379,7 @@
     --ui_notification_text_bookAdded: var(--ui_notification_text_bookAdded_en);
     --ui_notification_text_failedToOpen: var(--ui_notification_text_failedToOpen_en);
     --ui_notification_text_settingsReset: var(--ui_notification_text_settingsReset_en);
+    --ui_notification_text_deletedProgressPending: var(--ui_notification_text_deletedProgressPending_en);
     --ui_notification_text_deleteFailed: var(--ui_notification_text_deleteFailed_en);
     --ui_notification_text_deleteBook: var(--ui_notification_text_deleteBook_en);
     --ui_notification_text_deleteAllBooks: var(--ui_notification_text_deleteAllBooks_en);

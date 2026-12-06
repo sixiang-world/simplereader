@@ -1060,7 +1060,10 @@ export class FileHandler {
                 await bookshelf.db.putBook(bookId, file, true, false, {
                     isEpub: true, coverDataUrl, epubMeta: metadata,
                 });
-                beginBookProgressSession(bookId);
+                beginBookProgressSession(bookId, getBookRevision(file));
+                // The original-layout toolbar can exist before a new EPUB is
+                // committed; its writer now belongs to this exact original.
+                if (!signal.aborted && CONFIG.VARS.BOOK_ID === bookId) refreshBookmarkControls(reader);
             }
         } catch (error) {
             signal.throwIfAborted();

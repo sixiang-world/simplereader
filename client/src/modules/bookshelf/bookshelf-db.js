@@ -234,7 +234,7 @@ export class BookshelfDB extends DBManager {
     }
 
     restoreOriginalBook(row, signal) {
-        return this.put({ ...row, originalRevision: crypto.randomUUID() }, {
+        return this.put({ ...row, originalRevision: row.originalRevision ?? crypto.randomUUID() }, {
             beforePut: () => signal?.throwIfAborted(),
             insertBackup: true,
             stores: { [this.#objectStoreNames.bookfiles]: record => record },
