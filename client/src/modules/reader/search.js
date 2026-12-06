@@ -56,6 +56,11 @@ function setSearchStatus(status, detail = "") {
     refreshLabels();
 }
 
+function focusReadingSurface() {
+    const content = CONFIG.DOM_ELEMENT.CONTENT_CONTAINER;
+    (content.querySelector("iframe[data-epub-primary]") || content).focus({ preventScroll: true });
+}
+
 function cancelSearch() {
     activeSearch?.abort();
     activeSearch = null;
@@ -73,14 +78,20 @@ export const search = {
      */
     showDialog(from = null) {
         if (searchDlg) { searchDlg.querySelector(".search-txt").focus(); return; }
-        returnFocus = from;
+        const source = from || document.activeElement;
+        returnFocus = source && source !== document.body ? source : null;
 
-        searchDlg = document.createElement("div");
+        searchDlg = document.createElement("section");
         searchDlg.id = "searchDlg";
+        searchDlg.setAttribute("role", "search");
+        searchDlg.setAttribute("aria-labelledby", "reader-search-title");
         searchDlg.innerHTML = `
             <div class="search-header">
-                <span data-search-label="title"></span>
-                <button class="close-btn" type="button" data-search-name="close">✕</button>
+                <span id="reader-search-title" data-search-label="title"></span>
+                <div class="search-header-actions">
+                    <button class="search-to-text" type="button" data-search-label="text"></button>
+                    <button class="close-btn" type="button" data-search-name="close">✕</button>
+                </div>
             </div>
             <div class="search-body">
                 <input type="text" class="search-txt" data-search-name="input" />
@@ -91,7 +102,9 @@ export const search = {
             <div class="search-status" role="status" data-search-label=""></div>
         `;
 
-        document.body.appendChild(searchDlg);
+        // Reserve a row outside the scrollport so the non-modal tools never
+        // obscure the live pagination or take its links out of keyboard order.
+        CONFIG.DOM_ELEMENT.CONTENT_CONTAINER.closest(".sidebar-splitview-container").append(searchDlg);
         refreshLabels();
         languageObserver = new MutationObserver(refreshLabels);
         languageObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-lang"] });
@@ -105,6 +118,7 @@ export const search = {
 
         // Event handlers
         btnClose.addEventListener("click", () => this.close());
+        searchDlg.querySelector(".search-to-text").addEventListener("click", focusReadingSurface);
         btnUp.addEventListener("click", () => doSearch(false));
         btnDown.addEventListener("click", () => doSearch(true));
         function changeQuery() {
@@ -126,7 +140,8 @@ export const search = {
         });
 
         const closeOnEscape = e => {
-            if (e.key !== "Escape") return;
+            if (e.key !== "Escape" || e.defaultPrevented ||
+                e.target?.closest?.("dialog, [aria-modal=true], #reader-bookmarks[open], #goLineDlg")) return;
             // The reader uses Escape to return to the shelf. Give the search
             // overlay priority so Escape only cancels the pending query.
             e.preventDefault();
@@ -152,7 +167,11 @@ export const search = {
         languageObserver?.disconnect();
         languageObserver = null;
         searchDlg = null;
-        if (returnFocus && !returnFocus.hidden) returnFocus.focus({ preventScroll: true });
+        if (returnFocus?.isConnected && returnFocus.getClientRects().length && !returnFocus.hidden) {
+            returnFocus.focus({ preventScroll: true });
+        } else if (CONFIG.VARS.IS_BOOK_OPENED) {
+            focusReadingSurface();
+        }
         returnFocus = null;
         searchStartLine = -1;
         lastMatch = null;

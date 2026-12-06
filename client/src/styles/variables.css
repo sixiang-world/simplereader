@@ -461,6 +461,8 @@
     --ui_reader_bookmark_jumping_en: Finding bookmark…;
     --ui_reader_search_title_zh: 全文搜索;
     --ui_reader_search_title_en: Search book;
+    --ui_reader_search_text_zh: 返回正文;
+    --ui_reader_search_text_en: Back to text;
     --ui_reader_search_close_zh: 关闭（Esc）;
     --ui_reader_search_close_en: Close (Esc);
     --ui_reader_search_input_zh: 搜索词;
@@ -1033,6 +1035,7 @@
     --ui_reader_bookmark_removed: var(--ui_reader_bookmark_removed_zh);
     --ui_reader_bookmark_jumping: var(--ui_reader_bookmark_jumping_zh);
     --ui_reader_search_title: var(--ui_reader_search_title_zh);
+    --ui_reader_search_text: var(--ui_reader_search_text_zh);
     --ui_reader_search_close: var(--ui_reader_search_close_zh);
     --ui_reader_search_input: var(--ui_reader_search_input_zh);
     --ui_reader_search_up: var(--ui_reader_search_up_zh);
@@ -1298,6 +1301,7 @@
     --ui_reader_bookmark_removed: var(--ui_reader_bookmark_removed_en);
     --ui_reader_bookmark_jumping: var(--ui_reader_bookmark_jumping_en);
     --ui_reader_search_title: var(--ui_reader_search_title_en);
+    --ui_reader_search_text: var(--ui_reader_search_text_en);
     --ui_reader_search_close: var(--ui_reader_search_close_en);
     --ui_reader_search_input: var(--ui_reader_search_input_en);
     --ui_reader_search_up: var(--ui_reader_search_up_en);
@@ -1431,9 +1435,6 @@
 }
 #setting-tab-about::before {
     content: var(--ui_setting_tab_about);
-}
-#settingLabel-setting_ui_language::before {
-    content: var(--ui_language);
 }
 #settingLabel-setting_p_lineHeight::before {
     content: var(--ui_lightHeight);

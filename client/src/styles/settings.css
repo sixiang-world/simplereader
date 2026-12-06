@@ -363,6 +363,25 @@ input[type="color"]:not(:hover) {
     cursor: initial;
 }
 
+/* The three language options use the browser's labelled keyboard/touch control. */
+.settings-language-select {
+    box-sizing: border-box;
+    min-block-size: 44px;
+    inline-size: var(--ui_settingContentWidth);
+    max-inline-size: 100%;
+    min-inline-size: 0;
+    padding-inline: .5em;
+    font: inherit;
+    color: var(--mainColor_active);
+    background-color: var(--bgColor);
+    border: 1px solid var(--borderColor);
+    border-radius: 4px;
+}
+.settings-language-select:focus-visible {
+    outline: 2px solid var(--mainColor_active);
+    outline-offset: 2px;
+}
+
 /* Dropdown selector */
 .select {
     overflow-y: unset;

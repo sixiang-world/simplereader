@@ -1142,8 +1142,12 @@ export function initReader() {
      * Handle keyboard navigation
      */
     document.onkeydown = async (e) => {
-        if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey ||
-            e.target?.closest?.("input,textarea,select,[contenteditable=true]")) return;
+        if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+        // Input widgets and open menus own the keyboard. Ordinary toolbar buttons
+        // do not bind arrows, so returning focus to one must not disable reading.
+        if (e.target?.closest?.("input, textarea, select, [contenteditable]:not([contenteditable=false]), " +
+            "[role=menu], [role=listbox], [role=combobox], [role=slider], " +
+            "dialog, [role=dialog], #searchDlg, #goLineDlg, #reader-bookmarks[open]")) return;
         const dropzone = CONFIG.DOM_ELEMENT.DROPZONE;
         if (!(isVariableDefined(dropzone) && dropzone.style.visibility === "hidden")) {
             return;
@@ -1154,17 +1158,14 @@ export function initReader() {
         const epub = CONFIG.VARS.EPUB_SESSION;
         if (epub?.isOriginal && (e.key === "PageUp" || e.key === "PageDown")) {
             const previous = e.key === "PageUp";
-            if (!CONFIG.CONST_CONFIG.SHORTCUTS[previous ? "page_up" : "page_down"] || search.isOpen ||
-                e.target?.isContentEditable || e.target?.closest?.("dialog, [role=dialog], button, audio, video")) return;
+            if (!CONFIG.CONST_CONFIG.SHORTCUTS[previous ? "page_up" : "page_down"] ||
+                e.target?.closest?.("audio, video")) return;
             e.preventDefault();
             await epub.turnScreen(previous ? -1 : 1);
             return;
         }
 
-        if (window.isKeyboardNavigation || e.target?.closest?.("dialog, [role=dialog]") ||
-            (e.key !== "Escape" && e.target?.closest?.("button, [role=button]"))) {
-            return;
-        }
+        if (window.isKeyboardNavigation) return;
 
         /**
          * Handle navigation for each key

@@ -277,8 +277,9 @@ export async function openPublicationSession(
             return;
         // Frame events do not bubble into the host, so give its search dialog the
         // same priority as its document-level Escape capture handler.
-        if (search.isOpen) {
-            if (e.key === "Escape") { e.preventDefault(); search.close(); }
+        if (search.isOpen && e.key === "Escape") {
+            e.preventDefault();
+            search.close();
             return;
         }
         if (["ArrowLeft", "ArrowRight", "PageUp", "PageDown", "Escape", "f", "g"].includes(e.key))

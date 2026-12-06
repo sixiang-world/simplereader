@@ -56,11 +56,12 @@
 
 /* ===== Search Dialog ===== */
 #searchDlg {
-    position: fixed;
-    left: 50%;
-    transform: translateX(-50%);
-    bottom: 2em;
-    z-index: 1000;
+    grid-column: 1 / -1;
+    grid-row: 3;
+    justify-self: center;
+    margin-block-end: max(.4rem, env(safe-area-inset-bottom));
+    max-block-size: min(50dvh, 18rem);
+    overflow: auto;
     background: var(--bgColor, white);
     border: 1px solid var(--borderColor);
     border-radius: 8px;
@@ -83,6 +84,20 @@
     font-weight: bold;
 }
 
+#searchDlg .search-header-actions {
+    display: flex;
+    align-items: center;
+    gap: .3rem;
+}
+#searchDlg .search-to-text {
+    font: inherit;
+    color: inherit;
+    background: transparent;
+    border: 1px solid var(--borderColor);
+    border-radius: 4px;
+    padding-inline: .4em;
+    cursor: pointer;
+}
 #searchDlg .search-header .close-btn {
     cursor: pointer;
     border: none;
@@ -354,15 +369,20 @@
         min-inline-size: var(--reader-mobile-touch-size);
         min-block-size: var(--reader-mobile-touch-size);
     }
-    .reader-navigation-panel,
-    #searchDlg { inset-block-end: max(.65rem, env(safe-area-inset-bottom)); }
+    .reader-navigation-panel { inset-block-end: max(.65rem, env(safe-area-inset-bottom)); }
     .reader-navigation-panel {
         inset-inline-end: var(--reader-mobile-toolbar-clearance);
         inline-size: min(26rem, calc(100% - var(--reader-mobile-toolbar-clearance) - .65rem));
     }
     .reader-navigation-panel button,
     #searchDlg :is(button, .search-txt) { min-block-size: 44px; }
-    #searchDlg { padding: .7rem; z-index: 1006; }
+    #searchDlg {
+        justify-self: start;
+        margin-inline-start: .65rem;
+        inline-size: min(28rem, calc(100% - var(--reader-mobile-toolbar-clearance) - .65rem));
+        padding: .7rem;
+    }
+    #searchDlg .search-btn { min-inline-size: 44px; }
     #searchDlg .search-txt { font-size: 1rem; }
     [data-reader-epub-menu] #content { padding-inline-start: 1rem; }
     /* The fixed toolbar sits on top of the reader, not beside its scroll box.

@@ -970,37 +970,24 @@ export class SettingsMenu {
      * Initializes selectors for the settings menu (needed for dropdown items).
      */
     #initializeSelectors() {
-        // Language selector
-        const languageIndex =
-            this.settingsObj.values.ui_language === "auto" || !this.settingsObj.respectUserLangSetting
-                ? 0
-                : Object.keys(CONFIG.CONST_UI.LANGUAGE_MAPPING).indexOf(this.settingsObj.values.ui_language) + 1;
-        getDropdownSelector(
-            $("#setting_ui_language"),
-            languageIndex,
-            [
-                {
-                    func: () => this.settingsObj.saveControl("ui_language"),
-                },
-                // {
-                //     func: cbReg.go.bind(cbReg),
-                //     params: [
-                //         "refreshBookList",
-                //         {
-                //             hardRefresh: false,
-                //             sortBookshelf: true,
-                //         },
-                //     ],
-                // },
-                {
-                    func: cbReg.go.bind(cbReg),
-                    params: ["updateFilterBar"],
-                },
-            ],
-            {
-                $parent: $("#settings-menu"),
+        const language = document.getElementById("setting_ui_language");
+        language.value = this.settingsObj.respectUserLangSetting ? this.settingsObj.values.ui_language : "auto";
+        language.addEventListener("keydown", (event) => {
+            if (event.key !== "Enter" || event.isComposing || event.altKey || event.ctrlKey || event.metaKey ||
+                !CSS.supports("selector(select:open)") || language.matches(":open") || !language.showPicker) return;
+            // Firefox on Linux does not open a closed native select on Enter; use
+            // its own picker rather than a second, custom keyboard implementation.
+            try {
+                language.showPicker();
+                event.preventDefault();
+            } catch {
+                // Allow normal native handling when the host cannot show a picker.
             }
-        );
+        });
+        language.addEventListener("change", () => {
+            this.settingsObj.saveControl("ui_language");
+            cbReg.go("updateFilterBar");
+        });
 
         // Title font and body font selectors
         const titleFontConfig = this.#createFontSelectorConfig(
@@ -1116,6 +1103,16 @@ export class SettingsMenu {
      * @param {Event} e - The event object (either mouse click or keydown)
      */
     #handleClose = (e) => {
+        // Chromium consumes Escape in its native picker; Firefox can instead
+        // deliver it here while the picker is still open. Dismiss only that layer.
+        if (e.type === "keydown" && e.key === "Escape" && e.target?.matches?.(".settings-language-select") &&
+            CSS.supports("selector(select:open)") && e.target.matches(":open")) {
+            e.preventDefault();
+            e.stopPropagation();
+            e.target.blur();
+            e.target.focus({ preventScroll: true });
+            return;
+        }
         // Don't close the settings menu if it's in the process of being shown
         if (this.isShowing || this.settingsMenu?.querySelector(".library-backup-dialog[open]")) {
             return;

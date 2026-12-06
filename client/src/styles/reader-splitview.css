@@ -49,7 +49,7 @@
         )
         1fr;
     height: 100%;
-    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-rows: minmax(0, 1fr) auto auto;
     /* transition: grid-template-columns 0.25s ease; */
 }
 .sidebar-splitview-container.resizing {

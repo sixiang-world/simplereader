@@ -84,8 +84,9 @@ export function setCSS(sel, prop, val, def) {
 export function createSelectorItem(id, values, texts, note = false) {
     const settingItem = document.createElement("div");
     settingItem.setAttribute("class", "settingItem-wrapper");
+    const nativeLanguage = id === "setting_ui_language";
 
-    const settingItemText = document.createElement("span");
+    const settingItemText = document.createElement(nativeLanguage ? "label" : "span");
     settingItemText.setAttribute("class", "settingItem-span");
     settingItemText.setAttribute("id", `settingLabel-${id}`);
     settingItemText.onselectstart = () => false;
@@ -97,7 +98,13 @@ export function createSelectorItem(id, values, texts, note = false) {
 
     const settingItemInput = document.createElement("select");
     settingItemInput.setAttribute("id", id);
-    settingItemInput.setAttribute("aria-label", id);
+    if (nativeLanguage) {
+        settingItemText.setAttribute("for", id);
+        settingItemText.textContent = languageControlLabel();
+        settingItemInput.className = "settings-language-select";
+    } else {
+        settingItemInput.setAttribute("aria-label", id);
+    }
 
     values.forEach((value, i) => {
         const option = document.createElement("option");
@@ -165,34 +172,19 @@ function createSelectorWithGroupItem(id, groupTypes, groupLabels, values, texts,
     return settingItem;
 }
 
-/**
- * Updates the language of a language selector item
- * @param {jQuery} $selector - jQuery selector element
- * @param {string} lang - Target language code ('en' or 'zh')
- * @public
- */
-export function changeLanguageSelectorItemLanguage($selector, lang) {
-    if ($selector && $selector.length) {
-        // console.log("changeLanguageSelectorItemLanguage", { $selector, lang });
-        // console.log(CONFIG.RUNTIME_VARS.STYLE.ui_language_text);
+function languageControlLabel() {
+    return getComputedStyle(document.documentElement).getPropertyValue("--ui_language")
+        .trim().replace(/^"|"$/g, "");
+}
 
-        // Get the current text inside the .select-styled div
-        let $selectedOption = $selector.closest(".select").children(".select-styled");
-        let currentText = $selectedOption.find("span").text().trim();
-        // console.log("currentText:", currentText);
-        if (
-            currentText === CONFIG.RUNTIME_VARS.STYLE.ui_language_text_zh ||
-            currentText === CONFIG.RUNTIME_VARS.STYLE.ui_language_text_en
-        ) {
-            // console.log("current element: ", $selectedOption.find("span"));
-            // console.log("set to: ", CONFIG.RUNTIME_VARS.STYLE.ui_language_text);
-            $selectedOption.find("span").text(CONFIG.RUNTIME_VARS.STYLE.ui_language_text);
-        }
-
-        // Get all the options inside the select
-        let $option = $selector.closest(".select").children(".select-options").find(".option").first();
-        $option.find(".option-text").text(CONFIG.RUNTIME_VARS.STYLE.ui_language_text);
-    }
+/** Keep the real label and the native Auto Detect option in the current UI language. */
+export function changeLanguageSelectorItemLanguage($selector) {
+    const select = $selector?.[0];
+    if (!select) return;
+    const label = document.getElementById("settingLabel-" + select.id);
+    if (label) label.textContent = languageControlLabel();
+    const auto = select.querySelector('option[value="auto"]');
+    if (auto) auto.textContent = CONFIG.RUNTIME_VARS.STYLE.ui_language_text;
 }
 
 /**
@@ -902,22 +894,18 @@ export function setSelectorValue(id, selectedIndex) {
     // Get all <option> elements inside the <select> (flattening across optgroups, if any)
     const $options = Array.from($select.querySelectorAll("option"));
 
-    // Get all the corresponding option text inside the .select-options -> .optgroup-option -> .option-text or .option -> .option-text elements
-    const $optionsText = Array.from(
-        $select.parentElement
-            .querySelector(".select-options")
-            .querySelectorAll(".optgroup-option .option-text, .option .option-text")
-    );
-
-    // Ensure the selectedIndex is within the valid range
+    // Validate before selecting, including the native language control.
     if (selectedIndex < 0 || selectedIndex >= $options.length) {
         console.error(`Selected index '${selectedIndex}' is out of bounds.`);
         return;
     }
-
-    // Set the selected option in the native <select> element
     $select.selectedIndex = selectedIndex;
-    const selectedValue = $options[selectedIndex].value;
+    if ($select.classList.contains("settings-language-select")) return;
+
+    const $optionsText = Array.from(
+        $select.parentElement.querySelector(".select-options")
+            .querySelectorAll(".optgroup-option .option-text, .option .option-text")
+    );
     const selectedText = $optionsText[selectedIndex].innerText ?? $options[selectedIndex].text;
     const selectedAttr = $options[selectedIndex].getAttribute("style");
 

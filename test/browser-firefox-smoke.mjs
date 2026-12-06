@@ -21,6 +21,8 @@ import { fileURLToPath } from 'node:url';
 import { firefox } from 'playwright-core';
 import { createServer as createViteServer } from 'vite';
 import { assertReaderFullProgress } from './helpers/reader-full-progress.mjs';
+import { assertReaderKeyboardSearch } from './helpers/reader-keyboard-search.mjs';
+import { assertSettingsLanguageKeyboard } from './helpers/settings-language-keyboard.mjs';
 
 const executablePath = process.env.FIREFOX_EXECUTABLE_PATH || firefox.executablePath();
 if (!executablePath || !existsSync(executablePath)) {
@@ -96,7 +98,9 @@ try {
     assert.deepEqual(errors, [], 'page errors during Firefox smoke');
     await context.close();
     await assertReaderFullProgress({ browser, baseURL });
-    console.log('Firefox Web smoke passed: boot, real TXT import, TOC, search/settings, whole-book progress and real mouse drag');
+    await assertReaderKeyboardSearch({ browser, baseURL });
+    await assertSettingsLanguageKeyboard({ browser, baseURL });
+    console.log('Firefox Web smoke passed: boot, TXT import, TOC, reading progress, search and accessible settings keyboard');
 } finally {
     await browser?.close();
     await vite.close();
