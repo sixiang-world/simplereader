@@ -4,6 +4,20 @@ All notable changes to this project will be documented in this file.
 
 ---
 
+## [2.9.0] — 2026-12-06
+
+- EPUB 原书排版中，PageUp / PageDown 先在当前章节内逐屏移动，到章头或章尾后才跨章；左右方向键仍用于切章，固定版式仍按原书页序翻页。
+- 书内搜索把实际命中的文字滚到眼前并高亮，而不是只跳到段首。同一段的多个命中可用「上一处 / 下一处」逐个查看；作者隐藏的内容不会把你带到空白位置。
+- 从目录、书内链接或搜索跳到别处后，点阅读工具栏的「返回刚才的阅读位置」可以逐次回到原处。日常翻屏不记入跳转，换书后清空。
+- 保留 TXT、易笺排版和 EPUB 原书排版。已在 Chromium 和 Firefox 验证翻屏、查找、返回的连续流程；本版未重新验收 Windows 资源管理器的双击开书。
+
+**English**
+
+- In publisher-layout EPUBs, PageUp and PageDown move one screen at a time within a chapter before crossing to the next or previous chapter. Left and Right still change chapters, and fixed-layout books keep their page order.
+- Find scrolls the actual match into view and highlights it instead of stopping at the start of a paragraph. Use Previous or Next to visit repeated matches within the same paragraph. Hidden book text no longer sends you to a blank position.
+- After jumping via the contents, an in-book link, or Find, use “Back to previous reading position” in the reading toolbar to retrace your jumps. Ordinary page turns are not recorded, and this history clears when you switch books.
+- TXT, reader layout, and EPUB publisher layout remain available. The page, find, and return sequence was verified in Chromium and Firefox. Opening a book by double-clicking in Windows File Explorer was not retested in this release.
+
 ## [2.8.0] — 2026-12-06
 
 - EPUB 默认使用原书排版，保留书内样式、字体与图片。想继续用易笺的字号、段落、繁简转换或按章打开，可在「设置 → 阅读界面 → 正文」关闭「EPUB 使用原书排版」后重新打开书籍。
