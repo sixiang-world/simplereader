@@ -216,10 +216,13 @@ await withBrowserTest(async ({ browser, productionURL, baseURL }) => {
         await chapter(2).click();
         await page.locator('#content').getByText('Repeated EPUB passage').waitFor();
         await add(page);
+        // The click requests a cross-tab-serialized commit. The old/new
+        // repeated-position controls are not both visible until it has saved.
+        const repeats = panel(page).getByRole('button', { name: 'Repeated EPUB passage', exact: true });
+        await repeats.nth(1).waitFor();
         const bookmarks = JSON.parse(await readField(page, epubBook.id, 'bookmarks'));
         assert.deepEqual(bookmarks.map(x => [x.position.path, x.position.occurrence]),
             [['OPS/a.xhtml', 0], ['OPS/b.xhtml', 0], ['OPS/a.xhtml', 1]]);
-        const repeats = panel(page).getByRole('button', { name: 'Repeated EPUB passage', exact: true });
         await repeats.first().click();
         await page.waitForFunction(() => document.querySelector('#content')?.getAttribute('data-epub-chapter') === '0');
         await openPanel(page);
@@ -234,6 +237,7 @@ await withBrowserTest(async ({ browser, productionURL, baseURL }) => {
         await panel(page).getByRole('status').getByText('Bookmark position unavailable, no jump').waitFor();
         assert.equal(await readField(page, epubBook.id, 'position'), savedEpub);
         await panel(page).getByRole('button', { name: 'Remove Missing EPUB occurrence' }).click();
+        await panel(page).getByRole('button', { name: 'Missing EPUB occurrence', exact: true }).waitFor({ state: 'detached' });
         const wrongBlock = { ...bookmarks[1], id: 'absent-block', title: 'Missing EPUB paragraph', position: {
             ...bookmarks[1].position, block: 7500, signature: 'deadf00d', fragment: undefined,
         } };
@@ -245,6 +249,7 @@ await withBrowserTest(async ({ browser, productionURL, baseURL }) => {
         assert.equal(await readField(page, epubBook.id, 'position'), savedEpub);
         assert.equal(await page.locator('#content').getByText('Repeated EPUB passage').isVisible(), true);
         await panel(page).getByRole('button', { name: 'Remove Missing EPUB paragraph' }).click();
+        await panel(page).getByRole('button', { name: 'Missing EPUB paragraph', exact: true }).waitFor({ state: 'detached' });
 
         await openPanel(page);
         const previousStops = await page.evaluate(() => window.readerArchivesStopped);
@@ -298,6 +303,7 @@ await withBrowserTest(async ({ browser, productionURL, baseURL }) => {
         await restoredJump(true, 2);
         await openPanel(targetPage);
         await panel(targetPage).getByRole('button', { name: 'Remove Middle EPUB chapter', exact: true }).click();
+        await panel(targetPage).getByRole('button', { name: 'Middle EPUB chapter', exact: true }).waitFor({ state: 'detached' });
         const current = await readField(targetPage, epubBook.id, 'bookmarks');
         await closeReader(targetPage);
         await writeField(targetPage, first.id, 'bookmarks', '');
