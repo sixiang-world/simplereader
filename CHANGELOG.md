@@ -4,6 +4,22 @@ All notable changes to this project will be documented in this file.
 
 ---
 
+## [2.9.2] — 2026-12-06
+
+- 打开设置但不改动时，退出不会把链接临时指定的选项或匿名阅读状态设为默认；修改设置只保存你实际改动的选项。
+- 删除书籍后，其他标签页里还在处理的旧任务不会把原件加回书库，旧页面的阅读进度和书签也不会混入重新恢复的书。
+- 书库恢复可查看进度，也可停止后续导入，保留已恢复的书。导出时取消会显示已发起下载的卷数；新多卷备份可提示缺卷，原有备份仍可读取。
+- 窄屏搜索可用键盘连续查看命中，分页控件不再被搜索栏挡住，退出搜索后焦点会回到正文。
+- 语言下拉改为浏览器原生控件，支持键盘和读屏。按 Esc 退出设置并回到齿轮后，可以继续用方向键翻页。
+
+**English**
+
+- Closing Settings without making changes no longer saves temporary link options or private-reading state as your defaults. Changing a setting saves only the options you changed.
+- After deleting a book, work still running in another tab can no longer bring back its original file. Reading progress and bookmarks from the old tab do not carry over when the book is restored.
+- Library restore shows progress and lets you stop importing remaining books without undoing completed imports. Canceling an export reports how many volume downloads had started. New multi-volume backups flag missing volumes, and older backups still work.
+- On narrow screens, keyboard focus stays with search as you move between matches, pagination remains unobstructed, and closing search returns focus to the text.
+- The language setting uses a native select for keyboard and screen-reader access. After pressing Esc to close Settings and return to the gear, arrow keys can turn pages again.
+
 ## [2.9.1] — 2026-12-06
 
 - 修复 EPUB 重排偶尔漏掉强调、链接等行内元素前后文字的问题；兼容 UTF‑16 电子书和 EPUB 2 的旧式目录。
