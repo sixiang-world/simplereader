@@ -951,6 +951,7 @@ dialog::backdrop {
 /* Share config URL input */
 .share-url-wrapper {
     display: flex;
+    flex-direction: column;
     justify-content: center;
     align-items: center;
     padding: 10px 0px;
@@ -962,6 +963,14 @@ dialog::backdrop {
     gap: 8px;
     align-items: center;
     width: var(--ui_settingMenuSeparatorWidth);
+}
+.share-url-copy-status {
+    width: var(--ui_settingMenuSeparatorWidth);
+    margin: 0;
+    font-size: 0.8em;
+}
+.share-url-copy-status:not(:empty) {
+    margin-top: 0.35rem;
 }
 .share-url-wrapper input {
     flex: 1;

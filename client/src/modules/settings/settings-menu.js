@@ -6,6 +6,7 @@ import { getDropdownSelector } from "../../components/dropdown-selector.js";
 import { getColorPicker } from "../../components/custom-color-picker.js";
 import { PopupManager } from "../../components/popup-manager.js";
 import { handleGlobalWheel, fetchVersionData } from "../../utils/base.js";
+import { refreshShareButtonLabels } from "../../utils/label-refresh.js";
 import { createRangeItem, createColorItem, createSelectorItem, createFontSelectorItem, createCheckboxItem, createSeparatorItem, createSeparatorItemWithText, findFontIndex, handleSettingsClose } from "../../utils/helpers/settings.js";
 import { updateVersionData } from "../../utils/helpers/ui.js";
 import { SETTINGS_SCHEMA, MENU_SCHEMA } from "../../config/schema/settings-schema.js";
@@ -743,10 +744,6 @@ export class SettingsMenu {
      * @returns {HTMLElement} The share URL item element
      */
     #createShareURLItem() {
-        const isZh = CONFIG.RUNTIME_VARS.STYLE.ui_LANG === "zh";
-        const copyText = isZh ? "复制" : "Copy";
-        const copiedText = isZh ? "✓ 已复制" : "✓ Copied!";
-
         const wrapper = document.createElement("div");
         wrapper.className = "share-url-wrapper";
 
@@ -762,66 +759,70 @@ export class SettingsMenu {
         inner.appendChild(input);
 
         const copyBtn = document.createElement("button");
+        copyBtn.type = "button";
         copyBtn.className = "share-url-copy-btn";
-        // Stash both labels as data-* attributes so setLanguage() can refresh
-        // them in-place when the user switches language while the settings
-        // menu is open (Issue-12). Without this, the button keeps showing the
-        // language that was active when #createShareURLItem() first ran.
         copyBtn.id = "config-share-url-copy-btn";
-        copyBtn.dataset.copyText = copyText;
-        copyBtn.dataset.copiedText = copiedText;
-        // "is-copied" flag tracks whether the button is currently in the
-        // "✓ Copied" transient state, so a language switch mid-countdown
-        // updates the right label (copied vs idle) instead of clobbering
-        // the transient with the idle label.
         copyBtn.dataset.isCopied = "false";
-        copyBtn.textContent = copyText;
-        // Track pending "copied" reset timer so rapid double-clicks don't leave
-        // the button stuck on "✓ Copied" forever. The bug: the second click
-        // captures `orig` = copiedText (since the first click already changed
-        // textContent), and the second setTimeout restores to copiedText.
-        let copiedResetTimer = null;
+        refreshShareButtonLabels(copyBtn, CONFIG.RUNTIME_VARS.STYLE.ui_LANG);
+        inner.appendChild(copyBtn);
+
+        const status = document.createElement("p");
+        status.className = "share-url-copy-status";
+        status.setAttribute("role", "status");
+        status.setAttribute("aria-live", "polite");
+        wrapper.append(inner, status);
+
+        let attempt = 0;
+        let feedbackTimer = null;
+        const clearFeedback = () => {
+            clearTimeout(feedbackTimer);
+            feedbackTimer = null;
+            copyBtn.dataset.isCopied = "false";
+            copyBtn.textContent = copyBtn.dataset.copyText;
+            status.textContent = "";
+        };
+        const selectLink = () => {
+            input.focus({ preventScroll: true });
+            input.select();
+        };
+
         copyBtn.addEventListener("click", async () => {
-            // Always reset the label first so consecutive clicks give clear feedback.
-            if (copiedResetTimer !== null) {
-                clearTimeout(copiedResetTimer);
-                copiedResetTimer = null;
-            }
+            const currentAttempt = ++attempt;
+            const isCurrent = () => currentAttempt === attempt && copyBtn.isConnected &&
+                CONFIG.VARS.IS_SETTINGS_MENU_SHOWN && input.getClientRects().length > 0;
+            clearFeedback();
             let copied = false;
             try {
                 await navigator.clipboard.writeText(input.value);
                 copied = true;
             } catch {
-                // Clipboard API can fail on non-HTTPS origins, insecure
-                // contexts, or older browsers. Fall back to the deprecated
-                // execCommand path so the share URL is still copied.
+                // Do not let an obsolete rejection run the legacy copy or change focus.
+                if (!isCurrent()) return;
+                const previousFocus = document.activeElement;
                 try {
-                    input.removeAttribute("readonly");
-                    input.select();
-                    input.setSelectionRange(0, input.value.length);
+                    input.readOnly = false;
+                    selectLink();
                     copied = document.execCommand("copy");
-                    input.setAttribute("readonly", "");
-                    input.blur();
                 } catch {
                     copied = false;
+                } finally {
+                    input.readOnly = true;
+                    if (copied && previousFocus instanceof HTMLElement) {
+                        previousFocus.focus({ preventScroll: true });
+                    }
                 }
             }
+            if (!isCurrent()) return;
             if (copied) {
                 copyBtn.textContent = copyBtn.dataset.copiedText;
                 copyBtn.dataset.isCopied = "true";
-                copiedResetTimer = setTimeout(() => {
-                    copyBtn.textContent = copyBtn.dataset.copyText;
-                    copyBtn.dataset.isCopied = "false";
-                    copiedResetTimer = null;
-                }, 2000);
+                feedbackTimer = setTimeout(clearFeedback, 2000);
             } else {
-                // Last-ditch: select the input so the user can manually Ctrl+C.
-                input.select();
+                selectLink();
+                status.textContent = copyBtn.dataset.copyFailedText;
+                feedbackTimer = setTimeout(clearFeedback, 5000);
             }
         });
-        inner.appendChild(copyBtn);
-
-        wrapper.appendChild(inner);
 
         return wrapper;
     }

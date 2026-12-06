@@ -1,5 +1,5 @@
 /**
- * Refresh the copy/copied labels on the share URL button after a language switch.
+ * Refresh the copy/copied labels and manual fallback hint on the share URL button after a language switch.
  *
  * This is extracted as a standalone function so both production code (setLanguage
  * in settings.js) and tests (test/test-issue-12.mjs) import from the same source.
@@ -16,6 +16,11 @@ export function refreshShareButtonLabels(btn, lang) {
     const isZhNow = lang === "zh";
     btn.dataset.copyText = isZhNow ? "复制" : "Copy";
     btn.dataset.copiedText = isZhNow ? "✓ 已复制" : "✓ Copied!";
+    btn.dataset.copyFailedText = isZhNow
+        ? "未能自动复制，请手动复制已选中的链接。"
+        : "Couldn’t copy automatically. Copy the selected link manually.";
+    const status = btn.closest?.(".share-url-wrapper")?.querySelector(".share-url-copy-status");
+    if (status?.textContent) status.textContent = btn.dataset.copyFailedText;
     // Only update visible textContent when the button is in its idle state.
     // If a "✓ Copied" countdown is in flight, let the pending setTimeout
     // restore the (now-updated) idle label — flashing "✓ Copied" → "Copy"
