@@ -93,8 +93,10 @@ self.onmessage = async ({ data: message }) => {
                 case "clear": {
                     const names = normalizeStores(data.storeNames);
                     result = await runTransaction(db, names, "readwrite", async (tx) => {
+                        // Snapshot the affected IDs inside the clearing transaction.
+                        const keys = data.keyStore ? await wrapRequest(tx.objectStore(data.keyStore).getAllKeys()) : null;
                         await Promise.all(names.map((name) => wrapRequest(tx.objectStore(name).clear())));
-                        return true;
+                        return keys ?? true;
                     });
                     break;
                 }

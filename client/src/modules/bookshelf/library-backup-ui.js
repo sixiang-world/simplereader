@@ -43,7 +43,13 @@ export function installBackupControls(container, db, refresh) {
     exportButton.onclick = async () => {
         const { dialog, status } = showDialog(label("export"));
         const controller = new AbortController();
-        const volumes = exportLibraryVolumes(db, controller.signal);
+        let volumes = exportLibraryVolumes(db, controller.signal);
+        const excluded = new Map();
+        const without = document.createElement("button");
+        without.type = "button";
+        without.hidden = true;
+        without.textContent = label("without");
+        dialog.append(without);
         const download = document.createElement("a");
         const next = document.createElement("button");
         next.type = "button";
@@ -75,11 +81,21 @@ export function installBackupControls(container, db, refresh) {
                 download.href = url;
                 download.download = `simplereader-library-${++volume}.zip`;
                 download.textContent = `${label("download")} (${volume})`;
-                status.textContent = "";
+                status.textContent = excluded.size ? label("excluded") + ": " + [...excluded.values()].join(", ") : "";
                 download.hidden = false;
                 download.onclick = () => { next.hidden = !value.hasMore; };
             } catch (error) {
-                if (!controller.signal.aborted) status.textContent = `${label("failed")} · ${error.code === "oversize" ? error.bookName + ": " + label("oversize") : error.message}`;
+                if (controller.signal.aborted) return;
+                status.textContent = label("failed") + " · " + error.message;
+                if (error.invalid && error.remaining > 0 && volume === 0) {
+                    without.hidden = false;
+                    without.onclick = () => {
+                        without.hidden = true;
+                        for (const item of error.invalid) excluded.set(item.key, item.name);
+                        volumes = exportLibraryVolumes(db, controller.signal, new Set(excluded.keys()));
+                        return prepare();
+                    };
+                }
             }
         }
         next.onclick = prepare;

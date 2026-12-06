@@ -329,11 +329,10 @@ export const bookshelf = {
      * @param {Function} [onSucc=null] - Success callback
      */
     async removeBook(fname, onSucc = null) {
-        if (this.enabled) {
-            this.db.removeBook(fname).then(() => {
-                if (onSucc) onSucc();
-            });
-        }
+        if (!this.enabled) return false;
+        await this.db.removeBook(fname);
+        if (onSucc) onSucc();
+        return true;
     },
 
     /**
@@ -504,10 +503,11 @@ export const bookshelf = {
         book.find(".delete-btn").on("click", (e) => {
             e.originalEvent.stopPropagation();
 
+            const card = $(e.currentTarget).closest(".book");
             this.removeBook(bookInfo.name, () => {
                 // Clear immediately after the deletion commits, not after the UI animation.
                 removeHistory(bookInfo.name);
-                let b = $(e.currentTarget).parents(".book");
+                let b = card;
                 b.fadeOut(300, () => {
                     b.remove();
                     // console.log(CONFIG.VARS.ALL_BOOKS_INFO);
@@ -531,6 +531,9 @@ export const bookshelf = {
                         `"${truncateText(bookInfo.displayName ?? bookInfo.name)}"`
                     ),
                 });
+            }).catch(error => {
+                console.error("Book deletion failed", error);
+                PopupManager.showNotification({ iconName: "ERROR", iconColor: "error", text: CONFIG.RUNTIME_VARS.STYLE.ui_notification_text_deleteFailed });
             });
         });
 
@@ -1004,28 +1007,22 @@ export const bookshelf = {
                 iconName: "DELETE_ALL_BOOKS",
                 title: CONFIG.RUNTIME_VARS.STYLE.ui_removeAllBooks_confirm_title,
                 text: CONFIG.RUNTIME_VARS.STYLE.ui_removeAllBooks_confirm_text,
-                onConfirm: () => {
-                    // Remove all books
-                    const promises = allBooks.map(
-                        (book) =>
-                            new Promise((resolve) => {
-                                this.removeBook(book.name, () => {
-                                    removeHistory(book.name);
-                                    resolve();
-                                });
-                            })
-                    );
-
-                    Promise.all(promises).then(() => {
-                        // Clear the booklist
-                        $(".booklist").empty();
-                        CONFIG.VARS.ALL_BOOKS_INFO = {};
-                        $(".booklist").trigger("contentchange");
-
-                        PopupManager.showNotification({
-                            iconName: "DELETE_ALL_BOOKS",
-                            text: CONFIG.RUNTIME_VARS.STYLE.ui_notification_text_deleteAllBooks,
-                        });
+                onConfirm: async () => {
+                    let removed;
+                    try {
+                        removed = await this.db.removeAllBooks({ returnBookIds: true });
+                    } catch (error) {
+                        console.error("Library deletion failed", error);
+                        PopupManager.showNotification({ iconName: "ERROR", iconColor: "error", text: CONFIG.RUNTIME_VARS.STYLE.ui_notification_text_deleteFailed });
+                        return;
+                    }
+                    for (const id of removed) removeHistory(id);
+                    $(".booklist").empty();
+                    CONFIG.VARS.ALL_BOOKS_INFO = {};
+                    $(".booklist").trigger("contentchange");
+                    PopupManager.showNotification({
+                        iconName: "DELETE_ALL_BOOKS",
+                        text: CONFIG.RUNTIME_VARS.STYLE.ui_notification_text_deleteAllBooks,
                     });
                 },
             });
@@ -1390,7 +1387,7 @@ export const bookshelf = {
             register("closeBook", () => {
                 CONFIG.VARS.IS_BOOK_OPENED = false;
                 // Clear the filename from localStorage for reopening the same book
-                localStorage.setItem(this._FILENAME_, "");
+                if (!CONFIG.CONST_CONFIG.ANONYMOUS_MODE) localStorage.setItem(this._FILENAME_, "");
             });
 
             // Listen for saveProcessedBook event

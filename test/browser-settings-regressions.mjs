@@ -84,6 +84,30 @@ await withBrowserTest(async ({ browser, baseURL }) => {
     await page.getByRole("button", { name: "导入配置", exact: true }).waitFor({ state: "visible" });
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.waitForFunction(() => document.documentElement.getAttribute("data-lang") === "zh");
+    await page.goto(baseURL + '/?show_line_numbers=true');
+    await page.waitForFunction(async () => (await import('/client/src/config/variables.js')).VARS.SETTINGS_INITIALIZED);
+    await page.evaluate(async () => {
+        const { settings } = await import('/client/src/modules/settings/settings.js');
+        localStorage.removeItem('show_line_numbers');
+        const transfer = value => new File([JSON.stringify({ format:'simplereader-settings', version:1,
+            settings:{ show_line_numbers:value } })], 'reader.json');
+        if (settings.values.show_line_numbers !== true) throw Error('missing temporary override');
+        await settings.importSettingsFile(transfer(true));
+        if (localStorage.getItem('show_line_numbers') !== 'true') throw Error('import skipped durable preference');
+        const orig = Storage.prototype.setItem;
+        let rejected = false;
+        try {
+            Storage.prototype.setItem = function(k, v) {
+                if (k === 'show_line_numbers') throw new DOMException('full', 'QuotaExceededError');
+                return orig.call(this, k, v);
+            };
+            try { await settings.importSettingsFile(transfer(false)); } catch { rejected = true; }
+        } finally { Storage.prototype.setItem = orig; }
+        if (!rejected || settings.values.show_line_numbers !== true) throw Error('rejected write reported success');
+    });
+    await page.goto(baseURL + '/');
+    await page.waitForFunction(async () => (await import('/client/src/config/variables.js')).VARS.SETTINGS_INITIALIZED);
+    assert.equal(await page.evaluate(async () => (await import('/client/src/modules/settings/settings.js')).settings.values.show_line_numbers), true);
     assert.deepEqual(errors, [], "no uncaught startup or settings errors");
     console.log("settings browser: pending fonts do not block startup, local settings transfer, language persistence, URL T2S and schema validation passed");
     await context.close();

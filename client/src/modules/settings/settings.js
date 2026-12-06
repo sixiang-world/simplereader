@@ -351,9 +351,25 @@ const settings = {
     async importSettingsFile(file) {
         if (file.size > MAX_SETTINGS_FILE_BYTES) throw new RangeError("Settings file is too large");
         const imported = readSettingsFile(SETTINGS_SCHEMA, await file.text());
-        const changed = Object.keys(imported).filter(key => this.values[key] !== imported[key]);
+        // The live value may come from a URL or preset rather than storage.
+        const keys = Object.keys(imported);
+        const previous = new Map(keys.map(key => [key, localStorage.getItem(key)]));
+        const writes = keys.filter(key => previous.get(key) !== String(imported[key]));
+        const changed = keys.filter(key => writes.includes(key) || this.values[key] !== imported[key]);
         if (!changed.length) return [];
-        for (const key of changed) localStorage.setItem(key, imported[key]);
+        const written = [];
+        try {
+            for (const key of writes) {
+                localStorage.setItem(key, imported[key]);
+                written.push(key);
+            }
+        } catch (error) {
+            for (const key of written.reverse()) {
+                if (previous.get(key) === null) localStorage.removeItem(key);
+                else localStorage.setItem(key, previous.get(key));
+            }
+            throw error;
+        }
         Object.assign(this.values, imported);
         if (changed.includes("ui_language")) this.applyLanguagePreference(this.values.ui_language);
         this.applySettings();

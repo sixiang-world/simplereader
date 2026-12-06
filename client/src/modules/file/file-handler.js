@@ -387,8 +387,10 @@ export class FileHandler {
         if (!bookshelfOnly) {
             const [file] = txtFiles;
             if (file) {
-                setIsFromLocal(file.name, getIsFromLocal(file.name) || isFromLocal);
-                setIsOnServer(file.name, getIsOnServer(file.name) || isOnServer);
+                if (!CONFIG.CONST_CONFIG.ANONYMOUS_MODE) {
+                    setIsFromLocal(file.name, getIsFromLocal(file.name) || isFromLocal);
+                    setIsOnServer(file.name, getIsOnServer(file.name) || isOnServer);
+                }
                 await FileHandler.handleSelectedFile([file], null, null, false, signal);
             }
             return;
