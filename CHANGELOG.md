@@ -4,6 +4,20 @@ All notable changes to this project will be documented in this file.
 
 ---
 
+## [2.9.1] — 2026-12-06
+
+- 修复 EPUB 重排偶尔漏掉强调、链接等行内元素前后文字的问题；兼容 UTF‑16 电子书和 EPUB 2 的旧式目录。
+- 空 TXT 会提示而不会卡住；带长英文前言的中文 TXT 编码识别更可靠。全书进度条可以跨分页跳转，键盘也能跳到全书首尾。
+- 书库备份支持无扩展名的纯文本书籍，并会指出无法备份的条目。删除真正保存成功后才更新书架，匿名打开 TXT 不再写入带书名的来源记录。
+- 修复导入设置在重启后丢失、离线缓存缺项联网后未修复的问题。改善书架键盘操作、读屏标签与书架刷新。
+
+**English**
+
+- Reader layout preserves text around emphasis, links and other inline elements. UTF-16 EPUB files and EPUB 2 tables of contents are handled more reliably.
+- Empty TXT files show a message instead of hanging. Chinese TXT books with long English prefaces are detected more reliably. The progress control can seek across pages, including the start and end of the book.
+- Library backups accept plain-text books without a filename extension and identify entries that cannot be exported. Bookshelf deletion waits for storage to confirm, and private TXT reading no longer writes filename-based source flags.
+- Imported settings persist even when they match a temporary value, and verified resources fetched online can repair missing offline entries. Bookshelf keyboard navigation, accessibility labels and refresh behavior have been improved.
+
 ## [2.9.0] — 2026-12-06
 
 - EPUB 原书排版中，PageUp / PageDown 先在当前章节内逐屏移动，到章头或章尾后才跨章；左右方向键仍用于切章，固定版式仍按原书页序翻页。
