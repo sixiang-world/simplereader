@@ -1272,8 +1272,32 @@ export function initReader() {
             progressBar.setAttribute("aria-valuetext", progressBar.value + "%");
             if (CONFIG.VARS.EPUB_SESSION?.isOriginal) seek(progressBar.valueAsNumber);
         });
+        let mouseSeek = null;
+        progressBar.addEventListener("mousedown", (event) => {
+            if (event.button !== 0 || CONFIG.VARS.EPUB_SESSION?.isOriginal) return;
+            mouseSeek = { x: event.clientX, chunks: CONFIG.VARS.FILE_CONTENT_CHUNKS };
+        });
+        window.addEventListener("blur", () => { mouseSeek = null; });
+        window.addEventListener("mouseup", (event) => {
+            if (event.button !== 0 || !mouseSeek) return;
+            const gesture = mouseSeek;
+            const x = event.clientX;
+            // Gecko can dispatch change before the drag ends. Applying the book's
+            // resolved value there rewrites the native thumb during its gesture.
+            requestAnimationFrame(() => {
+                if (mouseSeek !== gesture) return;
+                mouseSeek = null;
+                if (gesture.chunks !== CONFIG.VARS.FILE_CONTENT_CHUNKS) return;
+                const rect = progressBar.getBoundingClientRect();
+                if (!rect.width) return;
+                const padding = 8; // Half the native thumb, so both ends remain reachable.
+                const value = Math.abs(x - gesture.x) < 3 ? progressBar.valueAsNumber :
+                    Math.max(0, Math.min(100, ((x - rect.left - padding) / Math.max(1, rect.width - padding * 2)) * 100));
+                seek(value);
+            });
+        });
         progressBar.addEventListener("change", () => {
-            if (!CONFIG.VARS.EPUB_SESSION?.isOriginal) seek(progressBar.valueAsNumber);
+            if (!mouseSeek && !CONFIG.VARS.EPUB_SESSION?.isOriginal) seek(progressBar.valueAsNumber);
         });
         progressBar.addEventListener("keydown", (event) => {
             if (event.altKey || event.ctrlKey || event.metaKey) return;
