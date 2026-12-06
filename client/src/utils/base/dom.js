@@ -11,16 +11,16 @@
 import * as CONFIG_CONST from "../../config/constants.js";
 
 /**
- * Removes the hashbang (#!) from the current URL using the History API.
+ * Removes only the legacy hashbang (#!) used by old reader controls.
+ * Ordinary fragments are not interpreted or changed by the app.
  * @public
- * @throws {Error} If History API is not supported by the browser
- * @see {@link https://developer.mozilla.org/docs/Web/API/History/pushState}
  */
 export function removeHashbang() {
-    const currentPath = window.location.pathname;
-    if (window.location.hash) {
-        history.pushState("", document.title, currentPath);
-    }
+    if (!window.location.hash.startsWith("#!")) return;
+    const url = new URL(window.location.href);
+    url.hash = "";
+    // Keep query settings, unrelated parameters and the current reader/history state.
+    window.history.replaceState(window.history.state, "", url.href);
 }
 
 

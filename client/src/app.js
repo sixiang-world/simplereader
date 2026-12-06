@@ -261,10 +261,9 @@ onReady(() => {
      * Remove hashbang from URL
      */
     if (window.consoleTime) console.time("[time] Remove Hashbang");
-    // The older hash cleanup also drops every query parameter. For a system
-    // launch we already removed only its private marker, so preserve the rest.
+    // Preserve the system launch route; only legacy hashbangs are cleaned,
+    // never ordinary fragments or query parameters.
     if (!openedFromSystemFile) removeHashbang();
-    //Listen for hash changes and remove the hashbang immediately
     $(window).on("hashchange popstate", removeHashbang);
     if (window.consoleTime) console.timeEnd("[time] Remove Hashbang");
 
