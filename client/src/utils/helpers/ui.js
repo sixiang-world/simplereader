@@ -138,8 +138,8 @@ export function sw(percent) {
 export function showDropZone(focused = false, hideBookshelf = false) {
     // Hide setting menu
     cbReg.go("hideSettingsMenu");
-    if (isVariableDefined($(".dot-menu__checkbox"))) {
-        $(".dot-menu__checkbox").prop("checked", false);
+    if (isVariableDefined($(".bookshelf .bookinfo-menu-btn"))) {
+        $(".bookshelf .bookinfo-menu-btn[aria-expanded=true]").attr("aria-expanded", "false");
     }
     if (isVariableDefined($(".bookinfo-menu"))) {
         $(".bookinfo-menu").remove();

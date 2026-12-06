@@ -31,6 +31,18 @@ import { isInViewport, isInContainerViewport, getScrollY } from "../base.js";
 let func_keydown_ = document.onkeydown;
 let timeoutID = null;
 let currentTitleID = null;
+let pinnedProgress;
+
+/** Keep a deliberately selected line when the end of its page cannot scroll it to the top. */
+export function pinReadingProgress(line) {
+    const content = CONFIG.DOM_ELEMENT.CONTENT_CONTAINER;
+    pinnedProgress = {
+        line,
+        chunks: CONFIG.VARS.FILE_CONTENT_CHUNKS,
+        page: CONFIG.VARS.CURRENT_PAGE,
+        top: content.scrollTop,
+    };
+}
 
 /**
  * Sets the document title.
@@ -121,11 +133,17 @@ export function GetScrollPositions(toSetHistory = true, gotoPageClicked = false)
     // console.log(`Top: ${scrollTop}px`);
 
     // Get the line number on top of the viewport
-    const curLineNumber = getTopLineNumber();
-    // console.log("Current line: ", curLineNumber);
-
-    // If the last line is visible, set the last title as active
-    const isLastLineVisible = isInViewport(CONFIG.DOM_ELEMENT.GET_LINE(CONFIG.VARS.FILE_CONTENT_CHUNKS.length - 1));
+    const content = CONFIG.DOM_ELEMENT.CONTENT_CONTAINER;
+    const chunks = CONFIG.VARS.FILE_CONTENT_CHUNKS;
+    const currentPage = CONFIG.VARS.CURRENT_PAGE;
+    const lastIndex = chunks.length - 1;
+    if (pinnedProgress && (pinnedProgress.chunks !== chunks || pinnedProgress.page !== currentPage ||
+        Math.abs(pinnedProgress.top - content.scrollTop) > 1)) pinnedProgress = null;
+    const curLineNumber = pinnedProgress?.line ?? getTopLineNumber();
+    const atBookEnd = lastIndex >= 0 && (pinnedProgress ? curLineNumber === lastIndex :
+        currentPage === CONFIG.VARS.TOTAL_PAGES && content.scrollTop > 0 &&
+            content.scrollHeight - content.clientHeight - content.scrollTop < 2);
+    const isLastLineVisible = atBookEnd || isInViewport(CONFIG.DOM_ELEMENT.GET_LINE(lastIndex));
 
     if (!CONFIG.VARS.GOTO_TITLE_CLICKED || gotoPageClicked) {
         // Remember the line number in history
@@ -165,12 +183,12 @@ export function GetScrollPositions(toSetHistory = true, gotoPageClicked = false)
             setChapterTitleActive(CONFIG.VARS.FILE_CONTENT_CHUNKS.length - 1);
 
             // If the last line is visible, set the reading history to the last line
-            if (toSetHistory) setHistory(CONFIG.VARS.BOOK_ID, CONFIG.VARS.FILE_CONTENT_CHUNKS.length - 1);
+            if (toSetHistory && (atBookEnd || !pinnedProgress)) setHistory(CONFIG.VARS.BOOK_ID, lastIndex);
         }
     }
 
     // Calculate reading progress percentage
-    let totalPercentage = calculateReadingProgress(curLineNumber);
+    const totalPercentage = atBookEnd ? 100 : Math.max(0, Math.min(100, (100 * curLineNumber) / Math.max(1, lastIndex)));
 
     CONFIG.DOM_ELEMENT.PROGRESS_TITLE.innerText = CONFIG.VARS.BOOK_AND_AUTHOR.bookName;
     CONFIG.DOM_ELEMENT.PROGRESS_CONTENT.innerText = `${totalPercentage.toFixed(1).replace(".0", "")}%`;
@@ -182,57 +200,11 @@ export function GetScrollPositions(toSetHistory = true, gotoPageClicked = false)
     // Update progress bar slider
     const progressBar = CONFIG.DOM_ELEMENT.PROGRESS_BAR;
     if (progressBar) {
-        progressBar.value = totalPercentage;
+        progressBar.value = String(totalPercentage);
+        progressBar.setAttribute("aria-valuetext", Number(totalPercentage.toFixed(1)) + "%");
     }
 
     CONFIG.VARS.GOTO_TITLE_CLICKED = false;
-}
-
-/**
- * Calculates reading progress percentage based on current line number
- * @private
- * @param {number} curLineNumber - The current line number
- * @returns {number} The reading progress percentage
- */
-function calculateReadingProgress(curLineNumber) {
-    const contentLength = CONFIG.VARS.FILE_CONTENT_CHUNKS.length;
-
-    // Get the current page's start and end positions from break points
-    const breakPoints = CONFIG.VARS.PAGE_BREAKS;
-    const currentPage = CONFIG.VARS.CURRENT_PAGE;
-
-    // Get the current page's start and end positions from break points
-    const currentPageStart = breakPoints[currentPage - 1] || 0;
-    const currentPageEnd = breakPoints[currentPage] || contentLength;
-
-    // Calculate current page's content length
-    const curPageLength = currentPageEnd - currentPageStart;
-
-    // Calculate position within current page (add 1 to match original logic)
-    const curPositionInPage = curLineNumber + 1 - currentPageStart;
-    const curPagePercentage = curPositionInPage / (curPageLength - getBottomLineNumber() + curLineNumber);
-
-    // Calculate scale for current page relative to total content
-    const scalePercentage = curPageLength / contentLength;
-
-    // Calculate percentage from previous pages
-    const pastPagesLength = currentPageStart;
-    const pastPagePercentage = pastPagesLength / contentLength;
-
-    // Calculate total percentage
-    let totalPercentage = (curPagePercentage * scalePercentage + pastPagePercentage) * 100;
-
-    // Handle start of document
-    if (curLineNumber === 0 && currentPage === 1 && getScrollY() <= 5) {
-        totalPercentage = 0;
-    }
-
-    // Guard against NaN / Infinity (e.g. empty page, non-content DOM nodes)
-    if (!Number.isFinite(totalPercentage)) {
-        totalPercentage = 0;
-    }
-
-    return totalPercentage;
 }
 
 /**
@@ -484,22 +456,16 @@ async function waitForTocRendered() {
  * @returns {number} The line number, or 0 if none found
  */
 export function getTopLineNumber() {
-    const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
-    const rectCache = new Map();
-
-    for (const child of CONFIG.DOM_ELEMENT.CONTENT_CONTAINER.children) {
-        let rect = rectCache.get(child);
-        if (!rect) {
-            rect = child.getBoundingClientRect();
-            rectCache.set(child, rect);
-        }
-
-        if (rect.bottom >= 0 && rect.top <= viewportHeight) {
-            const num = parseInt(child.id.replace("line", ""));
+    const content = CONFIG.DOM_ELEMENT.CONTENT_CONTAINER;
+    const viewport = content.getBoundingClientRect();
+    for (const child of content.children) {
+        const rect = child.getBoundingClientRect();
+        if (rect.bottom > viewport.top + 1 && rect.top < viewport.bottom) {
+            const num = Number.parseInt(child.id.replace("line", ""), 10);
             if (!Number.isNaN(num)) return num;
         }
     }
-    return 0; // Default to 0 if no line is in the viewport
+    return 0;
 }
 
 /**
@@ -671,6 +637,10 @@ export async function getHistoryAndSetChapterTitleActive(gotoLineFunc, setActive
     if (moved && rawPosition === null && validLegacyLine && chunks[line]?.sourcePosition &&
         readBookProgress(filename, "line") === rawLine && readBookProgress(filename, "position") === null) {
         writeBookProgress(filename, "position", JSON.stringify(chunks[line].sourcePosition));
+    }
+    if (moved && line > 0 && CONFIG.DOM_ELEMENT.GET_LINE(line)) {
+        pinReadingProgress(line);
+        GetScrollPositions(false, true);
     }
     CONFIG.VARS.HISTORY_LINE_NUMBER = moved ? line : 0;
     if (setActive && CONFIG.VARS.CURRENT_PAGE === 1 && CONFIG.VARS.HISTORY_LINE_NUMBER === 0 && getScrollY() === 0) {

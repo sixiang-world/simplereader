@@ -32,6 +32,7 @@ import {
 } from "../../utils/base.js";
 import {
     GetScrollPositions,
+    pinReadingProgress,
     setHistory,
     setChapterTitleActive,
     showOriginalTitle,
@@ -1139,7 +1140,8 @@ export function initReader() {
             return;
         }
 
-        if (window.isKeyboardNavigation) {
+        if (window.isKeyboardNavigation || e.target?.closest?.("dialog, [role=dialog]") ||
+            (e.key !== "Escape" && e.target?.closest?.("button, [role=button]"))) {
             return;
         }
 
@@ -1199,21 +1201,73 @@ export function initReader() {
         }
     };
 
-    /**
-     * Handle progress bar slider input
-     */
     const progressBar = CONFIG.DOM_ELEMENT.PROGRESS_BAR;
     if (progressBar) {
-        progressBar.addEventListener("input", (e) => {
-            const value = parseFloat(e.target.value);
-            if (CONFIG.VARS.EPUB_SESSION?.isOriginal) {CONFIG.VARS.EPUB_SESSION.showProgress(value); return;}
-            const totalLines = CONFIG.VARS.FILE_CONTENT_CHUNKS.length;
-            if (totalLines <= 0) return;
+        const progress = CONFIG.DOM_ELEMENT.PROGRESS_CONTAINER;
+        const sidebar = progress.parentElement;
+        const sidebarFrame = sidebar.closest(".sidebar-splitview-sidebar");
+        const inline = document.getElementById("reader-inline-progress");
+        const narrow = matchMedia("(max-width: 640px)");
+        const placeProgressBar = () => {
+            const parent = narrow.matches || sidebarFrame.clientWidth < 110 ? inline : sidebar;
+            if (progress.parentElement === parent) return;
+            const focused = document.activeElement === progressBar;
+            parent.append(progress);
+            if (focused) progressBar.focus({ preventScroll: true });
+        };
+        narrow.addEventListener("change", placeProgressBar);
+        new ResizeObserver(placeProgressBar).observe(sidebarFrame);
+        placeProgressBar();
 
+        const seek = (value) => {
+            progressBar.setAttribute("aria-valuetext", Number(value.toFixed(1)) + "%");
+            if (CONFIG.VARS.EPUB_SESSION?.isOriginal) {
+                CONFIG.VARS.EPUB_SESSION.showProgress(value);
+                return;
+            }
+            const chunks = CONFIG.VARS.FILE_CONTENT_CHUNKS;
+            if (!Number.isFinite(value) || !chunks.length) return;
+            const target = Math.round(((chunks.length - 1) * value) / 100);
+            const page = pageForLine(target, CONFIG.VARS.PAGE_BREAKS, CONFIG.VARS.TOTAL_PAGES);
+            if (page !== CONFIG.VARS.CURRENT_PAGE) reader.gotoPage(page, "top", false);
             const content = CONFIG.DOM_ELEMENT.CONTENT_CONTAINER;
-            const scrollTarget = (value / 100) * (content.scrollHeight - content.clientHeight);
-            content.scrollTo({ top: scrollTarget, behavior: "instant" });
-            GetScrollPositions();
+            // Rendered pages can omit empty lines. Use the closest visible line on the target page.
+            const line = CONFIG.DOM_ELEMENT.GET_LINE(target) ??
+                Array.from(content.children).reduce((closest, node) => {
+                    if (!node.id.startsWith("line")) return closest;
+                    return !closest || Math.abs(Number(node.id.slice(4)) - target) <
+                        Math.abs(Number(closest.id.slice(4)) - target) ? node : closest;
+                }, null);
+            const top = value === 0 ? 0 : value === 100 ? content.scrollHeight : line ?
+                content.scrollTop + line.getBoundingClientRect().top - content.getBoundingClientRect().top :
+                content.scrollTop;
+            content.scrollTo({ top, behavior: "instant" });
+            const isEndpoint = value === 0 || value === 100;
+            pinReadingProgress(!isEndpoint && line ? Number(line.id.slice(4)) : target);
+            GetScrollPositions(true, true);
+        };
+        // Commit after the pointer gesture so scrolling cannot move the thumb underneath it.
+        progressBar.addEventListener("input", () => {
+            progressBar.setAttribute("aria-valuetext", progressBar.value + "%");
+            if (CONFIG.VARS.EPUB_SESSION?.isOriginal) seek(progressBar.valueAsNumber);
+        });
+        progressBar.addEventListener("change", () => {
+            if (!CONFIG.VARS.EPUB_SESSION?.isOriginal) seek(progressBar.valueAsNumber);
+        });
+        progressBar.addEventListener("keydown", (event) => {
+            if (event.altKey || event.ctrlKey || event.metaKey) return;
+            const key = event.key;
+            const steps = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, PageDown: -10, PageUp: 10 };
+            if (key !== "Home" && key !== "End" && !Object.hasOwn(steps, key)) return;
+            event.preventDefault();
+            const value = key === "Home" ? 0 : key === "End" ? 100 :
+                Math.max(0, Math.min(100, progressBar.valueAsNumber + steps[key]));
+            // Even on short books where 1% is less than one line, let arrow keys move at least one line.
+            const lines = CONFIG.VARS.FILE_CONTENT_CHUNKS.length - 1;
+            const step = steps[key];
+            const minimum = !CONFIG.VARS.EPUB_SESSION?.isOriginal && step && lines >= 1 && lines < 100 ?
+                Math.max(0, Math.min(100, progressBar.valueAsNumber + Math.sign(step) * 100 / lines)) : value;
+            seek(step && Math.abs(minimum - progressBar.valueAsNumber) > Math.abs(value - progressBar.valueAsNumber) ? minimum : value);
         });
     }
 

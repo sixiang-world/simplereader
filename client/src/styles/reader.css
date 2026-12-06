@@ -537,11 +537,19 @@ a.toc-active::before {
 #progress {
     white-space: nowrap;
     text-overflow: ellipsis;
-    height: 3.6em;
-    line-height: 2em;
+    height: auto;
+    line-height: 1.5;
     color: var(--fontInfoColor);
     font-size: 0.9em;
     z-index: 101;
+}
+
+#progress-title {
+    display: inline-block;
+    max-width: 100%;
+    vertical-align: bottom;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 /* Footnote */

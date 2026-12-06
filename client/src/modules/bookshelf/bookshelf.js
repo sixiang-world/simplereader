@@ -43,6 +43,11 @@ import { installBackupControls } from "./library-backup-ui.js";
 import { BookshelfDB } from "./bookshelf-db.js";
 export { BookshelfDB };
 
+function closeBookInfoMenus() {
+    $(".bookshelf .bookinfo-menu-btn[aria-expanded=true]").attr("aria-expanded", "false");
+    $(".bookshelf .bookinfo-menu").remove();
+}
+
 
 /**
  * Main bookshelf object containing all functionality
@@ -407,7 +412,7 @@ export const bookshelf = {
             : '<div class="cover-canvas cover-fallback"><span></span><small></small></div>';
         const book = $(
             `<div class="book">
-                <div class="cover-container">
+                <div class="cover-container" role="button" tabindex="0">
                     <div class="cover-hidden-text-container">
                         <span class="cover-hidden-text filename"></span>
                         <span class="cover-hidden-text bookName"></span>
@@ -418,30 +423,32 @@ export const bookshelf = {
                 <div class="info-container">
                     <div class="progress"></div>
                     <div class="delete-btn-wrapper">
-                        <span class="delete-btn hasTitle" data-title="${
-                            CONFIG.RUNTIME_VARS.STYLE.ui_tooltip_removeBook
-                        }">
+                        <button type="button" class="delete-btn hasTitle">
                             ${ICONS.DELETE_BOOK}
-                        </span>
+                        </button>
                     </div>
-                    <div id="bookinfo-menu-btn-${idx}" class="bookinfo-menu-btn hasTitle" data-title="${
-                CONFIG.RUNTIME_VARS.STYLE.ui_tooltip_bookInfo
-            }">
-                        <input id="dot-menu-${idx}" type="checkbox" class="dot-menu__checkbox">
-                        <label for="dot-menu-${idx}" class="dot-menu__label"><span></span></label>
-                    </div>
+                    <button type="button" id="bookinfo-menu-btn-${idx}" class="bookinfo-menu-btn dot-menu__label hasTitle" aria-expanded="false">
+                        <span aria-hidden="true"></span>
+                    </button>
                 </div>
             </div>`
         );
         book.attr("data-filename", displayName);
         book.attr("data-book-id", bookInfo.name);
+        book.find(".cover-container").attr("aria-label", displayName);
+        for (const [selector, label] of [
+            [".delete-btn", CONFIG.RUNTIME_VARS.STYLE.ui_tooltip_removeBook],
+            [".bookinfo-menu-btn", CONFIG.RUNTIME_VARS.STYLE.ui_tooltip_bookInfo],
+        ]) {
+            book.find(selector).attr({ "data-title": label, "aria-label": label + ": " + displayName });
+        }
         book.find(".cover-hidden-text.filename").text(displayName);
         book.find(".cover-hidden-text.bookName").text(currentBookNameAndAuthor.bookName);
         book.find(".cover-hidden-text.author").text(currentBookNameAndAuthor.author);
         if (hasRealCover) {
             const img = book.find(".cover-canvas")[0];
             img.src = bookInfo.coverDataUrl;
-            img.alt = currentBookNameAndAuthor.bookName;
+            img.alt = "";
             img.style.objectFit = "cover";
         } else {
             book.find(".cover-fallback span").text(currentBookNameAndAuthor.bookName);
@@ -490,7 +497,11 @@ export const bookshelf = {
             });
 
         // Add click event
-        book.find(".cover-container").on("click", (e) => {
+        book.find(".cover-container").on("keydown", (event) => {
+            if (event.repeat || (event.key !== "Enter" && event.key !== " ")) return;
+            event.preventDefault();
+            event.currentTarget.click();
+        }).on("click", (e) => {
             e.originalEvent.stopPropagation();
             if (e.altKey) {
                 // Alt key on Windows/Linux, Option key on Mac
@@ -547,22 +558,13 @@ export const bookshelf = {
             _handleBookInfoMenu(e, e.currentTarget);
         });
 
-        // Add right click event
-        book.find(".cover-container").on("contextmenu", (e) => {
-            // e.originalEvent.preventDefault();
-            // const targetElement = book.find(`#bookinfo-menu-btn-${idx}`).get(0);
-            // _handleBookInfoMenu(e, targetElement);
-        });
-
-        // Handle book info menu
+        // Keep the real button expanded only while its associated information is visible.
         function _handleBookInfoMenu(e, targetElement) {
-            e.originalEvent.stopPropagation();
-
-            // Remove all bookinfo-menu
-            $(".bookinfo-menu").remove();
-
-            // Add bookinfo-menu
-            if (book.find(".dot-menu__checkbox").is(":checked") || e.originalEvent.button === 2) {
+            e.stopPropagation();
+            const show = targetElement.getAttribute("aria-expanded") !== "true";
+            closeBookInfoMenus();
+            if (show) {
+                targetElement.setAttribute("aria-expanded", "true");
                 const tempBookAuthor =
                     book.data("bookNameAndAuthor") ??
                     TextProcessor.getBookNameAndAuthor(removeFileExtension(bookInfo.displayName ?? bookInfo.name));
@@ -598,7 +600,7 @@ export const bookshelf = {
 
                 // Create popup menu
                 const bookInfoMenu = `
-                <div class="bookinfo-menu" id="bookinfo-menu-${idx}">
+                <div class="bookinfo-menu" id="bookinfo-menu-${idx}" role="region" aria-labelledby="bookinfo-menu-btn-${idx}">
                     <div class="bookinfo-menu-clip"></div>
                     <div class="bookinfo-menu_item">
                         <span class="bookinfo-menu-item-text bookinfo-menu-item-text_bookname"></span>
@@ -733,41 +735,30 @@ export const bookshelf = {
                 // console.log(CONFIG.VARS.ALL_BOOKS_INFO.length);
 
                 const container = $(".bookshelf .booklist");
-                let prevScrollTop = container.scrollTop();
+                const list = container[0];
+                const prevScrollTop = list.scrollTop;
+                const active = document.activeElement;
+                const activeCard = active?.closest(".book");
+                const activeId = activeCard?.getAttribute("data-book-id");
+                const activeControl = [".cover-container", ".delete-btn", ".bookinfo-menu-btn"]
+                    .find((selector) => active?.matches(selector));
+                let replacementFocus;
+                const fragment = document.createDocumentFragment();
 
-                if (hardRefresh) container.html("");
+                // Old and new lists are keyed by book ID upstream. Build once in sorted order
+                // instead of walking all live children once per book on a soft refresh.
                 for (const [idx, bookname] of allBooksInfo_names.entries()) {
-                    const bookInfo = CONFIG.VARS.ALL_BOOKS_INFO[bookname];
-                    if (!hardRefresh && container.children().length > 0) {
-                        // try to find the book in container.children()
-                        // if container already contains the book, remove the book first
-                        // otherwise, add the book to the bookshelf
-                        const bookIndex = Array.prototype.slice
-                            .call(container.children())
-                            .findIndex((book) => book.getAttribute("data-book-id") === bookInfo.name);
-                        if (bookIndex !== -1) {
-                            // console.log(`Book ${bookInfo.name} is already in bookshelf at index=${bookIndex}. Removing it first.`);
-                            container.children().eq(bookIndex).remove();
-                        }
-                    }
-                    container.append(this.genBookItem(bookInfo, idx));
-                    // this.genBookItem(bookInfo, idx).hide().appendTo(container).fadeIn(300);
+                    const card = this.genBookItem(CONFIG.VARS.ALL_BOOKS_INFO[bookname], idx)[0];
+                    if (activeControl && bookname === activeId) replacementFocus = card.querySelector(activeControl);
+                    fragment.append(card);
                 }
-
-                // Restore scroll: if hardRefresh, scroll to top. Otherwise, restore.
-                if (hardRefresh) {
-                    container.scrollTop(0);
-                } else {
-                    container.scrollTop(prevScrollTop);
-                }
-
-                await container.trigger("contentchange");
+                container.empty().append(fragment); // jQuery releases card event/data bindings.
+                list.scrollTop = hardRefresh ? 0 : prevScrollTop;
+                replacementFocus?.focus({ preventScroll: true });
+                container.trigger("contentchange"); // Includes one filter-bar update.
             } catch (e) {
                 console.log(e);
             }
-
-            // Update filter bar
-            this._updateFilterBar();
 
             // If there is no book in bookshelf, hide the bookshelf
             // Otherwise, show the bookshelf, but not the bookshelf trigger button
@@ -897,41 +888,31 @@ export const bookshelf = {
          */
         const allBooks = Object.values(CONFIG.VARS.ALL_BOOKS_INFO);
         const filterBar = $(".booklist-filter-bar");
-        const booklist = $(".bookshelf .booklist");
-
-        // If no books or filter bar is set to behidden, hide the filter bar
+        const list = document.querySelector(".bookshelf .booklist");
         if (allBooks.length === 0 || !CONFIG.CONST_CONFIG.SHOW_FILTER_BAR) {
-            filterBar.removeClass("visible");
-            filterBar.addClass("hidden");
+            filterBar.removeClass("visible").addClass("hidden");
+            for (const card of list.children) card.hidden = false;
             return;
         }
 
-        // Helper function to create filter buttons
-        const createFilterButton = (text, className = "") => {
-            return $("<button></button>").addClass("booklist-filter-btn").addClass(className).text(text);
-        };
-
-        // Clear existing filter bar
+        const activeCategory = filterBar.find(".booklist-filter-btn.active").attr("data-category") ?? "all";
+        const focusedCategory = document.activeElement?.getAttribute("data-category");
+        const createFilterButton = (text, category) => $("<button type='button'></button>")
+            .addClass("booklist-filter-btn").attr("data-category", category).text(text);
         filterBar.empty();
 
-        /**
-         * Step 1: Create filter buttons on the left side of the filter bar
-         */
         let filterButtonCount = 0;
-
-        // Categorize books by language and status
-        const categories = {
-            chinese: allBooks.filter((book) => book.isEastern),
-            english: allBooks.filter((book) => !book.isEastern),
-            unread: allBooks.filter((book) => !book.lastOpenedTimestamp),
-            inProgress: allBooks.filter(
-                (book) => book.lastOpenedTimestamp && parseInt(book.progress) < 99 && !book.isFinished
-            ),
-            finishing: allBooks.filter(
-                (book) => book.lastOpenedTimestamp && parseInt(book.progress) >= 99 && !book.isFinished
-            ),
-            finished: allBooks.filter((book) => book.isFinished),
-        };
+        const categories = { chinese: 0, english: 0, unread: 0, inProgress: 0, finishing: 0, finished: 0 };
+        for (const item of allBooks) {
+            categories[item.isEastern ? "chinese" : "english"]++;
+            if (!item.lastOpenedTimestamp) categories.unread++;
+            if (item.isFinished) categories.finished++;
+            else if (item.lastOpenedTimestamp) {
+                const progress = Number.parseInt(item.progress, 10);
+                if (progress < 99) categories.inProgress++;
+                else if (progress >= 99) categories.finishing++;
+            }
+        }
 
         // Get the names of the categories
         const categories_names = {
@@ -955,21 +936,21 @@ export const bookshelf = {
 
         // Create "All" button if any filterable categories exist
         if (allBooks.length > 0) {
-            buttonContainer.append(createFilterButton(CONFIG.RUNTIME_VARS.STYLE.ui_bookshelf_filterBtn_all, "active"));
+            buttonContainer.append(createFilterButton(CONFIG.RUNTIME_VARS.STYLE.ui_bookshelf_filterBtn_all, "all"));
             filterButtonCount++;
         }
 
         // Add language buttons only if both types of books exist
-        if (categories.chinese.length > 0 && categories.english.length > 0) {
-            buttonContainer.append(createFilterButton(categories_names.chinese));
-            buttonContainer.append(createFilterButton(categories_names.english));
+        if (categories.chinese > 0 && categories.english > 0) {
+            buttonContainer.append(createFilterButton(categories_names.chinese, "chinese"));
+            buttonContainer.append(createFilterButton(categories_names.english, "english"));
             filterButtonCount += 2;
         }
 
         // Add filter buttons for categories
-        for (const [category, books] of Object.entries(categories)) {
-            if (category !== "chinese" && category !== "english" && books.length > 0) {
-                buttonContainer.append(createFilterButton(categories_names[category]));
+        for (const [category, count] of Object.entries(categories)) {
+            if (category !== "chinese" && category !== "english" && count > 0) {
+                buttonContainer.append(createFilterButton(categories_names[category], category));
                 filterButtonCount++;
             }
         }
@@ -1039,41 +1020,33 @@ export const bookshelf = {
         // Add left and right containers to filter bar
         filterBar.append(buttonContainer, utilitiesContainer);
 
-        // Add click event handler for filter buttons
-        filterBar.find(".booklist-filter-btn").on("click", function () {
-            const $this = $(this);
-            const filterType = $this.text();
-
-            // Update button state
-            filterBar.find(".booklist-filter-btn").removeClass("active");
-            $this.addClass("active");
-
-            // Filter books
-            const books = $(".bookshelf .book");
-            books.show(); // Show all books first
-
-            // Filter books
-            if (filterType !== CONFIG.RUNTIME_VARS.STYLE.ui_bookshelf_filterBtn_all) {
-                books
-                    .filter((_, book) => {
-                        switch (filterType) {
-                            case CONFIG.RUNTIME_VARS.STYLE.ui_bookshelf_filterBtn_chinese:
-                                return !$(book).data("isEastern");
-                            case CONFIG.RUNTIME_VARS.STYLE.ui_bookshelf_filterBtn_english:
-                                return $(book).data("isEastern");
-                            case CONFIG.RUNTIME_VARS.STYLE.ui_bookshelf_filterBtn_unread:
-                                return !$(book).data("unRead");
-                            case CONFIG.RUNTIME_VARS.STYLE.ui_bookshelf_filterBtn_finishing:
-                                return !$(book).data("almostDone");
-                            case CONFIG.RUNTIME_VARS.STYLE.ui_bookshelf_filterBtn_inProgress:
-                                return !$(book).data("inProgress");
-                            case CONFIG.RUNTIME_VARS.STYLE.ui_bookshelf_filterBtn_finished:
-                                return !$(book).data("isFinished");
-                        }
-                    })
-                    .hide();
+        const filters = buttonContainer.find(".booklist-filter-btn").get();
+        const selectFilter = (chosen) => {
+            const category = chosen.dataset.category;
+            for (const button of filters) {
+                button.classList.toggle("active", button === chosen);
+                button.setAttribute("aria-pressed", String(button === chosen));
             }
-        });
+            for (const card of list.children) {
+                if (category === "all") {
+                    card.hidden = false;
+                    continue;
+                }
+                const metadata = $(card).data();
+                const matches = (category === "chinese" && metadata.isEastern) ||
+                    (category === "english" && !metadata.isEastern) ||
+                    (category === "unread" && metadata.unRead) ||
+                    (category === "inProgress" && metadata.inProgress) ||
+                    (category === "finishing" && metadata.almostDone) ||
+                    (category === "finished" && metadata.isFinished);
+                card.hidden = !matches;
+            }
+        };
+        for (const button of filters) button.addEventListener("click", () => selectFilter(button));
+        const activeButton = filters.find(button => button.dataset.category === activeCategory) ?? filters[0];
+        if (activeButton) selectFilter(activeButton);
+        if (focusedCategory) (filters.find(button => button.dataset.category === focusedCategory) ?? activeButton)
+            ?.focus({ preventScroll: true });
 
         // Show or hide filter bar based on the number of buttons
         this._setFilterBarVisibility(filterButtonCount > 0);
@@ -1271,10 +1244,19 @@ export const bookshelf = {
             this.db = new BookshelfDB({ onError: () => this.disable() });
             await this.db.upgradeBookshelfDB();
             this.enabled = true;
-            $(document).off("click.bookshelfInfo").on("click.bookshelfInfo", (event) => {
+            $(document).off(".bookshelfInfo").on("click.bookshelfInfo", (event) => {
                 if ($(event.target).closest(".bookinfo-menu, .bookinfo-menu-btn").length) return;
-                $(".bookshelf .dot-menu__checkbox").prop("checked", false);
-                $(".bookshelf .bookinfo-menu").remove();
+                closeBookInfoMenus();
+            }).off("keydown.bookshelfInfo").on("keydown.bookshelfInfo", (event) => {
+                if (event.key !== "Escape") return;
+                const expanded = document.querySelector(".bookshelf .bookinfo-menu-btn[aria-expanded=true]");
+                if (!expanded) return;
+                const restoreFocus = event.target.closest(".bookinfo-menu, .bookinfo-menu-btn");
+                closeBookInfoMenus();
+                if (restoreFocus) {
+                    event.preventDefault();
+                    expanded.focus({ preventScroll: true });
+                }
             });
             this._eventSubscriptions = [];
             const register = (event, handler) => {
@@ -1461,18 +1443,18 @@ export const bookshelf = {
 
             $(".booklist").on("scroll", () => {
                 defineScrollBtns();
-                $(".dot-menu__checkbox").prop("checked", false);
-                $(".bookinfo-menu").remove();
+                closeBookInfoMenus();
             });
 
             $(".booklist").on("contentchange", async (e) => {
                 // set bookshelf height
                 const element = e.target;
-                const bookWidth = $(".book").outerWidth(true);
-                const bookHeight = $(".book").outerHeight(true);
+                const firstCard = $(element.firstElementChild);
+                const bookWidth = firstCard.outerWidth(true);
+                const bookHeight = firstCard.outerHeight(true);
                 const windowHeight = $(CONFIG.DOM_ELEMENT.DROPZONE).outerHeight(true);
                 const windowWidth = $(CONFIG.DOM_ELEMENT.DROPZONE).outerWidth(true);
-                let numBookshelfRows = Math.ceil($(".book").length / Math.floor(element.offsetWidth / bookWidth));
+                let numBookshelfRows = Math.ceil(element.childElementCount / Math.floor(element.offsetWidth / bookWidth));
                 numBookshelfRows = isFinite(numBookshelfRows) ? numBookshelfRows : 0;
 
                 // Define transition
@@ -1558,8 +1540,7 @@ export const bookshelf = {
 
             $(window).on("resize.bookshelf", () => {
                 $(".booklist").trigger("contentchange");
-                $(".dot-menu__checkbox").prop("checked", false);
-                $(".bookinfo-menu").remove();
+                closeBookInfoMenus();
             });
 
             // capable of scrolling booklist within the entire bookshelf

@@ -823,11 +823,13 @@ const settings = {
             if (isVariableDefined(elements.removeBookButtons)) {
                 elements.removeBookButtons.forEach((el) => {
                     el.dataset.title = CONFIG.RUNTIME_VARS.STYLE.ui_tooltip_removeBook;
+                    el.setAttribute("aria-label", el.dataset.title + ": " + el.closest(".book")?.dataset.filename);
                 });
             }
             if (isVariableDefined(elements.bookInfoButtons)) {
                 elements.bookInfoButtons.forEach((el) => {
                     el.dataset.title = CONFIG.RUNTIME_VARS.STYLE.ui_tooltip_bookInfo;
+                    el.setAttribute("aria-label", el.dataset.title + ": " + el.closest(".book")?.dataset.filename);
                 });
             }
             if (isVariableDefined(elements.bookCoverContainers)) {
@@ -837,6 +839,8 @@ const settings = {
             }
         }
 
+        const progressName = getComputedStyle(document.documentElement).getPropertyValue("--ui_wholeBookProgress").trim().replace(/^"|"$/g, "");
+        if (progressName) CONFIG.DOM_ELEMENT.PROGRESS_BAR?.setAttribute("aria-label", progressName);
         this.settingsMenu?.refreshNavigationLabels();
 
         // Update tooltips content
