@@ -53,7 +53,7 @@ console.log("bookshelf-db.js — processed-book save regressions\n");
 
 test("updateProcessedBook skips persistence in anonymous mode", () => {
   assert.ok(
-    /if\s*\(CONFIG\.CONST_CONFIG\.ANONYMOUS_MODE\)\s*\{\s*return false;/.test(updateFn),
+    /if\s*\(CONFIG\.CONST_CONFIG\.ANONYMOUS_MODE[^\n]*return false;/.test(updateFn),
     "Expected an early `return false` guard on CONFIG.CONST_CONFIG.ANONYMOUS_MODE " +
       "in updateProcessedBook. Anonymous mode must not persist books, and " +
       "putBook() no-ops there — without this guard, opening a new book fails " +
@@ -69,9 +69,8 @@ test("updateProcessedBook upserts a missing bookProcessed record instead of thro
       "derived record; it must be rebuilt from the processed snapshot.",
   );
   assert.ok(
-    /existingProcessedBook\s*=\s*\{\s*name\s*\}/.test(updateFn),
-    "Expected the missing-record fallback `existingProcessedBook = { name }` " +
-      "so the final put upserts a complete derived record.",
+    /originalGuard:.*originalRevision/.test(updateFn) && /\[bookProcessed\].*processedData/.test(updateFn),
+    "Derived data must be upsertable when the matching original exists, without recreating its source.",
   );
 });
 

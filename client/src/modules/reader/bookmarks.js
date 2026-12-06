@@ -277,8 +277,9 @@ export function refreshBookmarkControls(reader) {
             const encoded = JSON.stringify(entries);
             // This is the same field budget already enforced by ZIP backup.
             if (encoded.length > 128 * 1024) throw new Error("Bookmark storage is full");
-            writeBookProgress(bookId, bookmarkField, encoded);
-            return true;
+            if (writeBookProgress(bookId, bookmarkField, encoded)) return true;
+            announce("unavailable");
+            return false;
         } catch {
             announce("error");
             return false;

@@ -111,7 +111,10 @@ await withBrowserTest(async ({ browser, baseURL, productionURL }) => {
             await books.updateBookLanguage(name, true);
             let cached = await books.getBook(name);
             check(cached.processed && cached.file_content_chunks[0] === "cached content", "language update erased parsed cache");
-            await books.invalidateProcessedBook(name);
+            check(await books.invalidateProcessedBook(name, "stale-revision") === false, "wrong revision invalidated cache");
+            check((await books.getBook(name)).processed, "wrong revision modified the live cache");
+            const observedRevision = cached.originalRevision ?? null;
+            check(await books.invalidateProcessedBook(name, observedRevision), "live legacy revision was rejected");
             cached = await books.getBook(name);
             check(!cached.processed && await cached.data.text() === "original bytes", "invalidate changed original File");
             await books.put({ name }, { stores: {
@@ -119,7 +122,21 @@ await withBrowserTest(async ({ browser, baseURL, productionURL }) => {
             } });
             cached = await books.getBook(name);
             check(!cached.processed && await cached.data.text() === "original bytes", "missing derived chunk prevented original recovery");
-            passed.push("language update preserves cache; invalid/missing derived cache recovers original File");
+            await books.removeBook(name);
+            check(await books.invalidateProcessedBook(name, observedRevision) === false, "removed original accepted stale invalidation");
+            check(await books.getBook(name) === null, "stale invalidation recreated removed original");
+            await books.putBook(name, new File(["first source"], "original.txt", {type:"text/plain"}));
+            const previous = (await books.getOriginalBook(name)).originalRevision;
+            check(typeof previous === "string" && await books.updateProcessedBook(name, {name,file_content_chunks:["first cache"]}, previous), "normal import cache failed");
+            await books.putBook(name, new File(["replacement source"], "original.txt", {type:"text/plain"}));
+            const newer = (await books.getOriginalBook(name)).originalRevision;
+            check(typeof newer === "string" && newer !== previous, "explicit replacement reused previous revision");
+            check(await books.updateProcessedBook(name, {name,file_content_chunks:["stale cache"]}, previous) === false, "old processing wrote over replacement");
+            check(await books.updateProcessedBook(name, {name,file_content_chunks:["replacement cache"]}, newer), "replacement could not save own cache");
+            cached = await books.getBook(name);
+            check(cached.processed && cached.file_content_chunks[0] === "replacement cache" && await cached.data.text() === "replacement source",
+                "replacement bytes and cache disagree");
+            passed.push("legacy invalidation preserves original; deleted rows stay absent, explicit replacements accept only their new revision");
         } finally { await books.removeBook(name); books.dispose(); }
 
         // Worker error, timeout, send failure and disposal must all settle RPCs.

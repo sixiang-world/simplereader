@@ -95,7 +95,7 @@ await withBrowserTest(async ({ browser, baseURL }) => {
             if (target <= 0) throw Error('fixture paragraph not found');
             const staleWorkerResult = row.file_content_chunks.map(({ sourcePosition: _, ...line }) => line);
             await bookshelf.db.updateProcessedBook(filename, { ...row, file_content_chunks: staleWorkerResult,
-                txt_position_version: undefined, txt_position_has_source: undefined });
+                txt_position_version: undefined, txt_position_has_source: undefined }, row.originalRevision);
             clearBookProgress(filename);
             const key = 'simplereader:book:' + encodeURIComponent(filename) + ':';
             for (const field of ['line', 'position']) localStorage.removeItem(key + field);

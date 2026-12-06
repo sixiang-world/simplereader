@@ -506,6 +506,8 @@ export class DBManager {
                 assignBackupId: options.assignBackupId ?? false,
                 insertBackup: options.insertBackup ?? false,
                 patchExisting: options.patchExisting ?? false,
+                originalGuard: options.originalGuard,
+                mergeExistingStore: options.mergeExistingStore,
                 chunkSize: DBManager.CHUNK_SIZE,
                 chunkThreshold: DBManager.CHUNK_THRESHOLD,
                 allowPartialSuccess: options.allowPartialSuccess ?? false,

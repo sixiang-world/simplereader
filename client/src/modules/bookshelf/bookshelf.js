@@ -1,4 +1,4 @@
-import { allocateBookId, associateBookFile } from "../file/book-identity.js";
+import { allocateBookId, associateBookFile, processedOriginalRevision } from "../file/book-identity.js";
 /**
  * @fileoverview Bookshelf module for managing book storage and display
  *
@@ -37,8 +37,8 @@ import { PopupManager } from "../../components/popup-manager.js";
 import { isVariableDefined, getSizePrecise, removeFileExtension, convertUTCTimestampToLocalString, formatBytes, truncateText } from "../../utils/base.js";
 import { showLoadingScreen, hideLoadingScreen, resetUI, resetVars, delegateScroll } from "../../utils/helpers/ui.js";
 import { setBookLastReadTimestamp, getBookLastReadTimestamp } from "../../utils/helpers/bookshelf.js";
-import { getProgressText, removeHistory, getIsBookFinished } from "../../utils/helpers/reader.js";
-import { seedRestoredBookProgress } from "../../core/book-progress.js";
+import { getProgressText, getIsBookFinished } from "../../utils/helpers/reader.js";
+import { beginBookProgressSession, markBookProgressDeleted, seedRestoredBookProgress } from "../../core/book-progress.js";
 import { installBackupControls } from "./library-backup-ui.js";
 import { BookshelfDB } from "./bookshelf-db.js";
 export { BookshelfDB };
@@ -148,10 +148,13 @@ export const bookshelf = {
                     fetchedBook?.is_epub &&
                     fetchedBook?.epubConverterVersion !== CONFIG.CONST_FILE.EPUB_CONVERTER_VERSION;
                 if (book) {
-                    if (!CONFIG.CONST_CONFIG.ANONYMOUS_MODE) seedRestoredBookProgress(fname, fetchedBook.restoredProgress);
+                    if (!CONFIG.CONST_CONFIG.ANONYMOUS_MODE) {
+                        seedRestoredBookProgress(fname, fetchedBook.restoredProgress);
+                        beginBookProgressSession(fname);
+                    }
                     if (book instanceof File) {
                         book[this._CACHE_FLAG_] = true;
-                        associateBookFile(book, fname);
+                        associateBookFile(book, fname, fetchedBook.originalRevision ?? null);
                     }
                     resetVars();
                     if (
@@ -203,7 +206,7 @@ export const bookshelf = {
                 if (book instanceof ArrayBuffer) {
                     // Convert ArrayBuffer back to File for handleEpubFile
                     const file = new File([book], fetchedBook.displayName ?? fetchedBook.name, { type: "application/epub+zip" });
-                    associateBookFile(file, fetchedBook.name);
+                    associateBookFile(file, fetchedBook.name, fetchedBook.originalRevision ?? null);
                     if (!await FileHandler.openEpubFile(file, signal)) throw new Error("EPUB open failed");
                 } else if (book instanceof File) {
                     if (!await FileHandler.openEpubFile(book, signal)) throw new Error("EPUB open failed");
@@ -222,7 +225,7 @@ export const bookshelf = {
             // Never delete the user's original file because derived parsing
             // failed. Invalidate only the cache flag and let the next open retry.
             try {
-                await this.db.invalidateProcessedBook(fetchedBook.name || book.name);
+                await this.db.invalidateProcessedBook(fetchedBook.name || book.name, fetchedBook.originalRevision ?? null);
             } catch (invalidateError) {
                 console.error("Could not invalidate book cache", invalidateError);
             }
@@ -292,6 +295,7 @@ export const bookshelf = {
                         const bookId = CONFIG.CONST_CONFIG.ANONYMOUS_MODE ? null : allocateBookId(file);
                         if (!bookId) return file;
                         await this.db.putBook(bookId, file, isFromLocal, isOnServer);
+                        beginBookProgressSession(bookId);
                         if (!CONFIG.CONST_CONFIG.ANONYMOUS_MODE && !(await this.db.isBookExist(bookId))) {
                             PopupManager.showNotification({
                                 iconName: "ERROR",
@@ -519,7 +523,7 @@ export const bookshelf = {
             const card = $(e.currentTarget).closest(".book");
             this.removeBook(bookInfo.name, () => {
                 // Clear immediately after the deletion commits, not after the UI animation.
-                removeHistory(bookInfo.name);
+                markBookProgressDeleted(bookInfo.name);
                 let b = card;
                 b.fadeOut(300, () => {
                     b.remove();
@@ -999,7 +1003,7 @@ export const bookshelf = {
                         PopupManager.showNotification({ iconName: "ERROR", iconColor: "error", text: CONFIG.RUNTIME_VARS.STYLE.ui_notification_text_deleteFailed });
                         return;
                     }
-                    for (const id of removed) removeHistory(id);
+                    for (const id of removed) markBookProgressDeleted(id);
                     $(".booklist").empty();
                     CONFIG.VARS.ALL_BOOKS_INFO = {};
                     $(".booklist").trigger("contentchange");
@@ -1375,10 +1379,10 @@ export const bookshelf = {
             });
 
             // Listen for saveProcessedBook event
-            register("saveProcessedBook", async (e) => {
+            register("saveProcessedBook", async ({ [processedOriginalRevision]: originalRevision, ...book }) => {
                 // Both EPUB modes re-open the original. Don't retain a whole-book
                 // copy (including expanded images) that will never be reused.
-                if (!e.is_epub) await this.db.updateProcessedBook(e.name, e);
+                if (!book.is_epub) await this.db.updateProcessedBook(book.name, book, originalRevision);
             });
 
             // (v2 refactor) The saveProcessedBookFromServer listener and the

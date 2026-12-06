@@ -162,7 +162,7 @@ await withBrowserTest(async ({ browser, baseURL, productionURL }) => {
             await dialog.locator('a[download]').click();
             const received = await download;
             assert.equal(await received.failure(), null);
-            assert.match(received.suggestedFilename(), /library-1\.zip$/);
+            assert.match(received.suggestedFilename(), /library-[a-f0-9]{8}-1-of-1\.zip$/);
             await dialog.locator('button').first().click();
             await ui.locator('#settings-close').click();
             await ui.locator('.book[data-book-id] .cover-container').first().click();

@@ -19,6 +19,13 @@ self.onmessage = async ({ data: message }) => {
                 case "putMany": {
                     const records = type === "put" ? [{ storeName: data.storeName, data: data.storeData }] : data.records;
                     const save = (rows) => runTransaction(db, rows.map((row) => row.storeName), "readwrite", async (tx) => {
+                        const guard = data.originalGuard;
+                        if (guard) {
+                            const original = await wrapRequest(tx.objectStore(guard.storeName).get(guard.key));
+                            if (!original || (original.originalRevision ?? null) !== guard.revision) {
+                                return rows.map(() => false);
+                            }
+                        }
                         // Read existing references before replacing them. Old chunks and
                         // their replacements commit together, including smaller rewrites.
                         return Promise.all(rows.map(async ({ storeName, data: record }) => {
@@ -39,6 +46,10 @@ self.onmessage = async ({ data: message }) => {
                             if (data.insertBackup && previous) {
                                 if (previous.backupDigest === record.backupDigest) return false;
                                 throw new Error("Library backup identifier already exists");
+                            }
+                            if (data.mergeExistingStore === storeName) {
+                                await wrapRequest(store.put({ ...previous, ...record }));
+                                return true;
                             }
                             await deleteRecordChunks(store, key, previous);
                             const next = { ...(previous?.backupId && { backupId: previous.backupId }), ...record };

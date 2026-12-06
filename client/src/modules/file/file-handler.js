@@ -1,4 +1,4 @@
-import { allocateBookId, associateBookFile, getBookId } from "./book-identity.js";
+import { allocateBookId, associateBookFile, getBookId, getBookRevision, processedOriginalRevision } from "./book-identity.js";
 /**
  * @fileoverview File handler for processing text files and managing book content
  *
@@ -37,7 +37,7 @@ import { createEpubImageSession, isSupportedEpubImageMime } from "../epub/epub-i
 import { findEpubPosition, parseEpubPosition, readEpubPosition, resolveEpubPosition, saveEpubPosition } from "../epub/epub-position.js";
 import { bindEpubImageViewer } from "../reader/epub-image-viewer.js";
 import { refreshBookmarkControls } from "../reader/bookmarks.js";
-import { readBookProgress, writeBookProgress } from "../../core/book-progress.js";
+import { beginBookProgressSession, readBookProgress, writeBookProgress } from "../../core/book-progress.js";
 import { paginateEpub } from "../../../../shared/core/file/epub-pagination.js";
 import { pageForLine } from "../../../../shared/core/text/page-navigation.js";
 import { snapshotProcessedBook, restoreProcessedBook, isProcessedBookComplete } from "./book-data.js";
@@ -512,7 +512,7 @@ export class FileHandler {
          * @private
          * @returns {Promise<void>}
          */
-        async function finalProcessing(rawBook) {
+        async function finalProcessing(rawBook, originalRevision) {
             // Ensure the file is valid before proceeding
             if (!CONFIG.VARS.FILENAME) {
                 throw new Error("Error processing file. No filename found.");
@@ -527,6 +527,7 @@ export class FileHandler {
             await cbReg.go("fileAfter");
 
             signal.throwIfAborted();
+            rawBook[processedOriginalRevision] = originalRevision;
             await cbReg.go("saveProcessedBook", rawBook);
             signal.throwIfAborted();
             FileHandler.markDBSaveComplete();
@@ -680,7 +681,7 @@ export class FileHandler {
 
             // Complete initial processing
             signal.throwIfAborted();
-            await finalProcessing(rawBook);
+            await finalProcessing(rawBook, getBookRevision(file));
         } catch (error) {
             if (signal?.aborted) throw signal.reason;
             CONFIG.VARS.IS_BOOK_OPENED = false;
@@ -749,7 +750,7 @@ export class FileHandler {
             await cbReg.go("fileAfter");
         } else if (book?.is_epub) {
             const epubFile = new File([book?.data], book.displayName ?? book.name, { type: "application/epub+zip" });
-            associateBookFile(epubFile, book.name);
+            associateBookFile(epubFile, book.name, book.originalRevision ?? null);
             await FileHandler.openEpubFile(epubFile, signal);
         } else {
             await FileHandler.handleSelectedFile([book?.data], null, null, true, signal);
@@ -1053,10 +1054,14 @@ export class FileHandler {
             const exists = await bookshelf.db.isBookExist(bookId);
             signal.throwIfAborted();
             if (CONFIG.CONST_CONFIG.ANONYMOUS_MODE) return;
-            if (exists) await bookshelf.db.updateEpubMetadata(bookId, coverDataUrl, metadata);
-            else await bookshelf.db.putBook(bookId, file, true, false, {
-                isEpub: true, coverDataUrl, epubMeta: metadata,
-            });
+            if (exists) {
+                await bookshelf.db.updateEpubMetadata(bookId, coverDataUrl, metadata, getBookRevision(file));
+            } else if (getBookRevision(file) === undefined) {
+                await bookshelf.db.putBook(bookId, file, true, false, {
+                    isEpub: true, coverDataUrl, epubMeta: metadata,
+                });
+                beginBookProgressSession(bookId);
+            }
         } catch (error) {
             signal.throwIfAborted();
             console.error(error);

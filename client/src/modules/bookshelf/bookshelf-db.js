@@ -1,3 +1,4 @@
+import { setBookRevision } from "../file/book-identity.js";
 /** BookshelfDB boundary. Public facade remains unchanged. */
 import * as CONFIG from "../../config/index.js";
 import { Logger } from "../../../../shared/utils/logger.js";
@@ -67,6 +68,7 @@ export class BookshelfDB extends DBManager {
         }
 
         try {
+            const originalRevision = crypto.randomUUID();
             const bookData = {
                 name,
                 data,
@@ -81,6 +83,7 @@ export class BookshelfDB extends DBManager {
                     [this.#objectStoreNames.bookfiles]: (inputData) => ({
                         name: inputData.name,
                         data: inputData.data,
+                        originalRevision,
                         displayName: inputData.data.name || inputData.name,
                         isFromLocal: inputData.isFromLocal,
                         isOnServer: inputData.isOnServer,
@@ -99,6 +102,7 @@ export class BookshelfDB extends DBManager {
                 },
             });
 
+            setBookRevision(data, originalRevision);
             return true;
         } catch (error) {
             console.error("Error putting book:", error);
@@ -114,111 +118,37 @@ export class BookshelfDB extends DBManager {
      * @returns {Promise<boolean>} True when persisted; false when skipped (anonymous mode)
      * @throws {Error} When database initialization fails or transaction fails
      */
-    async updateProcessedBook(name, processedData) {
-        // Anonymous mode never persists books — putBook() no-ops the same way,
-        // so skip instead of failing the open on a missing shelf entry.
-        if (CONFIG.CONST_CONFIG.ANONYMOUS_MODE) {
-            return false;
-        }
-        if (!(await this.init())) {
-            throw new Error("Init local db error!");
-        }
-
-        try {
-            let [existingBook, existingProcessedBook] = await Promise.all([
-                this.get([this.#objectStoreNames.bookfiles], name),
-                this.get([this.#objectStoreNames.bookProcessed], name),
-            ]);
-
-            // EPUB first save: bookfiles entry doesn't exist yet, create it
-            if (!existingBook) {
-                if (processedData.data) {
-                    await this.putBook(name, processedData.data, true, false, { isEpub: Boolean(processedData.is_epub) });
-                    existingBook = await this.get([this.#objectStoreNames.bookfiles], name);
-                    existingProcessedBook = await this.get([this.#objectStoreNames.bookProcessed], name);
-                } else {
-                    throw new Error(`Book with name "${name}" not found in the database.`);
-                }
-            }
-
-            // A bookfiles row can exist without its derived record (older saves
-            // were not written atomically). Upsert it from the snapshot — the
-            // final put fills every field — instead of failing the open.
-            if (!existingProcessedBook) {
-                existingProcessedBook = { name };
-            }
-
-            await this.put(
-                { name, ...processedData },
-                {
-                    stores: {
-                        [this.#objectStoreNames.bookfiles]: () => ({
-                            ...existingBook,
-                            processed: true,
-                            pageBreakOnTitle: CONFIG.RUNTIME_CONFIG.PAGE_BREAK_ON_TITLE ?? true,
-                            ...(processedData.coverDataUrl ? { coverDataUrl: processedData.coverDataUrl } : {}),
-                            ...(processedData.epubMeta ? { epubMeta: processedData.epubMeta } : {}),
-                        }),
-                        [this.#objectStoreNames.bookProcessed]: () => ({
-                            ...existingProcessedBook,
-                            ...processedData,
-                            processedAt: new Date().toISOString(),
-                        }),
-                    },
-                }
-            );
-
-            return true;
-        } catch (error) {
-            console.error("Error updating processed book:", error);
-            throw error;
-        }
+    async updateProcessedBook(name, processedData, originalRevision) {
+        // A processing job cannot claim an original or update a restored replacement.
+        if (CONFIG.CONST_CONFIG.ANONYMOUS_MODE || !name || originalRevision === undefined) return false;
+        const { bookfiles, bookProcessed } = this.#objectStoreNames;
+        return this.put({ name, ...processedData }, {
+            originalGuard: { storeName: bookfiles, key: name, revision: originalRevision },
+            mergeExistingStore: bookfiles,
+            stores: {
+                [bookfiles]: () => ({
+                    name, processed: true, pageBreakOnTitle: CONFIG.RUNTIME_CONFIG.PAGE_BREAK_ON_TITLE ?? true,
+                    ...(processedData.coverDataUrl ? { coverDataUrl: processedData.coverDataUrl } : {}),
+                    ...(processedData.epubMeta ? { epubMeta: processedData.epubMeta } : {}),
+                }),
+                [bookProcessed]: () => ({ ...processedData, name, processedAt: new Date().toISOString() }),
+            },
+        });
     }
 
-    /**
-     * Updates the language of a book
-     * @async
-     * @param {string} name - Book filename
-     * @param {boolean} isEastern - Whether the book is in Eastern language
-     * @returns {Promise<IDBValidKey>} Key of updated book
-     * @throws {Error} When database initialization fails or transaction fails
-     */
+    /** Update metadata without recreating a deleted original or reverting other changes. */
     async updateBookLanguage(name, isEastern) {
-        if (!(await this.init())) {
-            throw new Error("Init local db error!");
-        }
-
-        try {
-            const existingBook = await this.get([this.#objectStoreNames.bookfiles], name);
-            if (!existingBook) {
-                throw new Error(`Book with name "${name}" not found in the database.`);
-            }
-
-            await this.put(
-                { name, isEastern },
-                {
-                    stores: {
-                        [this.#objectStoreNames.bookfiles]: () => ({
-                            ...existingBook,
-                            isEastern,
-                        }),
-                    },
-                }
-            );
-
-            return true;
-        } catch (error) {
-            console.error("Error updating book language:", error);
-            throw error;
-        }
+        return this.put({ name, isEastern }, {
+            patchExisting: true, stores: { [this.#objectStoreNames.bookfiles]: record => record },
+        });
     }
 
-    /** Invalidate derived content without touching the original File/Blob. */
-    async invalidateProcessedBook(name) {
-        const book = await this.get([this.#objectStoreNames.bookfiles], name);
-        if (!book) return false;
-        return this.put({ name }, {
-            stores: { [this.#objectStoreNames.bookfiles]: () => ({ ...book, processed: false }) },
+    async invalidateProcessedBook(name, originalRevision) {
+        const store = this.#objectStoreNames.bookfiles;
+        if (originalRevision === undefined) return false;
+        return this.put({ name, processed: false }, {
+            originalGuard: { storeName: store, key: name, revision: originalRevision },
+            patchExisting: true, stores: { [store]: record => record },
         });
     }
 
@@ -279,36 +209,41 @@ export class BookshelfDB extends DBManager {
         return this.getAll([this.#objectStoreNames.bookfiles], {
             useCursor: true,
             transform: row => ({
-                name: row.name, backupId: row.backupId,
+                name: row.name, backupId: row.backupId, originalRevision: row.originalRevision,
+                is_epub: row.is_epub, isEastern: row.isEastern, restoredProgress: row.restoredProgress,
                 displayName: row.displayName ?? row.data?.name ?? row.name,
                 size: row.data?.size ?? row.data?.byteLength,
             }),
         });
     }
 
-    async ensureBackupId(name) {
+    async ensureBackupId(name, revision) {
         const candidate = crypto.randomUUID().replaceAll("-", "");
         const assigned = await this.put({ name, backupId: candidate }, {
             assignBackupId: true,
+            ...(revision !== undefined && { originalGuard: { storeName: this.#objectStoreNames.bookfiles, key: name, revision } }),
             stores: { [this.#objectStoreNames.bookfiles]: record => record },
         });
         if (assigned) return candidate;
-        return (await this.getOriginalBook(name))?.backupId;
+        const existing = await this.getOriginalBook(name);
+        return existing && (revision === undefined || (existing.originalRevision ?? null) === revision) ? existing.backupId : undefined;
     }
 
     getOriginalBook(bookId) {
         return this.get([this.#objectStoreNames.bookfiles], bookId);
     }
 
-    restoreOriginalBook(row) {
-        return this.put(row, {
+    restoreOriginalBook(row, signal) {
+        return this.put({ ...row, originalRevision: crypto.randomUUID() }, {
+            beforePut: () => signal?.throwIfAborted(),
             insertBackup: true,
             stores: { [this.#objectStoreNames.bookfiles]: record => record },
         });
     }
 
-    updateEpubMetadata(name, coverDataUrl, epubMeta) {
+    updateEpubMetadata(name, coverDataUrl, epubMeta, revision) {
         return this.put({ name, coverDataUrl, epubMeta }, {
+            ...(revision !== undefined && { originalGuard: { storeName: this.#objectStoreNames.bookfiles, key: name, revision } }),
             patchExisting: true,
             stores: { [this.#objectStoreNames.bookfiles]: record => record },
         });

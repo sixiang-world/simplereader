@@ -22,7 +22,7 @@ await withBrowserTest(async ({browser,baseURL})=>{
             // Persist the representation and exact no-fragment locator produced
             // by converter v6 for the test book's loose <em> element.
             const pos = {version:1,kind:"epub",path:"OPS/navigation-history.xhtml",occurrence:0,block:73,signature:sourceSignature("MIDDLE")};
-            await bookshelf.db.updateProcessedBook(id,{name:id,is_epub:true,epubConverterVersion:6,file_content_chunks:[{content:"MIDDLE",sourcePosition:pos}]});
+            await bookshelf.db.updateProcessedBook(id,{name:id,is_epub:true,epubConverterVersion:6,file_content_chunks:[{content:"MIDDLE",sourcePosition:pos}]},(await bookshelf.db.getOriginalBook(id)).originalRevision);
             writeBookProgress(id,"position",JSON.stringify(pos));
             writeBookProgress(id,"bookmarks",JSON.stringify([{id:"v6-mark",title:"MIDDLE",position:pos}]));
             return {id,pos};
@@ -58,7 +58,7 @@ await withBrowserTest(async ({browser,baseURL})=>{
             const stores=C.CONST_DB.DB_STORES.map(s=>s.name);
             const record=await bookshelf.db.get([stores[0]],id);
             await bookshelf.db.put({...record,isEastern:false},{stores:{[stores[0]]:row=>row}});
-            await bookshelf.db.updateProcessedBook(id,{name:id,encoding:"utf-8",is_eastern_lan:false,file_content_chunks:[{content:"stale"}]});
+            await bookshelf.db.updateProcessedBook(id,{name:id,encoding:"utf-8",is_eastern_lan:false,file_content_chunks:[{content:"stale"}]},record.originalRevision);
             const ok=await bookshelf.openBook(id);
             const text=C.VARS.FILE_CONTENT_CHUNKS.map(l=>l.content).join("\n");
             const cache=await bookshelf.db.getBook(id);
