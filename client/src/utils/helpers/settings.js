@@ -795,7 +795,7 @@ export function createColorItem(id, value, savedValues, func, note = false) {
     settingItemInput.setAttribute("id", id);
     settingItemInput.setAttribute("class", "myColor"); // use yaireo's color picker; at the moment, it doesn't work with the oninput event.
     // settingItemInput.setAttribute("type", "color");     // use the default color picker
-    settingItemInput.setAttribute("inputmode", "none");
+    settingItemInput.setAttribute("autocomplete", "off");
     settingItemInput.setAttribute("value", value);
     settingItemInput.setAttribute("data-swatches", JSON.stringify(savedValues));
     settingItemInput.setAttribute("data-placement", "center below");

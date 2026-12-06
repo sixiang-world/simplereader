@@ -248,9 +248,9 @@
                             <span id="progress-title"></span>
                             <br />
                             <span id="progress-content"></span>
-                            <!-- Vertical progress bar slider -->
+                            <!-- Whole-book progress -->
                             <div id="progress-bar-container" class="progress-bar">
-                                <input type="range" id="progress-bar" min="0" max="100" step="0.1" value="0" />
+                                <input type="range" id="progress-bar" min="0" max="100" step="0.1" value="0" aria-label="Whole-book progress" aria-valuetext="0%" />
                             </div>
                         </div>
                     </div>
@@ -275,6 +275,7 @@
                         class="uifont prevent-select sidebar-splitview-content-message-indicator"
                     ></div>
                 </div>
+                <div id="reader-inline-progress"></div>
             </div>
             <div class="sidebar-splitview-dragTooltip" hidden></div>
         </div>

@@ -183,8 +183,10 @@ export async function openPublicationSession(
         const formatted = Number(progress.toFixed(1)) + "%";
         CONFIG.DOM_ELEMENT.PROGRESS_TITLE.textContent = CONFIG.VARS.BOOK_AND_AUTHOR.bookName;
         CONFIG.DOM_ELEMENT.PROGRESS_CONTENT.textContent = formatted;
-        if (CONFIG.DOM_ELEMENT.PROGRESS_BAR)
+        if (CONFIG.DOM_ELEMENT.PROGRESS_BAR) {
             CONFIG.DOM_ELEMENT.PROGRESS_BAR.value = String(progress);
+            CONFIG.DOM_ELEMENT.PROGRESS_BAR.setAttribute("aria-valuetext", formatted);
+        }
         const id = eligible();
         if (save && id) {
             const exact = explicitLine(locator);

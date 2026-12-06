@@ -49,6 +49,7 @@
         )
         1fr;
     height: 100%;
+    grid-template-rows: minmax(0, 1fr) auto;
     /* transition: grid-template-columns 0.25s ease; */
 }
 .sidebar-splitview-container.resizing {
@@ -69,7 +70,7 @@
     transform: translateY(calc(-50% + 3.25rem));
     width: var(--sidebar-splitview-sidebar-inner-width);
     max-width: 1200px;
-    min-width: 200px;
+    min-width: 0;
     margin-inline: auto;
     padding-left: 1rem;
     padding-right: 1rem;
@@ -82,7 +83,32 @@
 }
 .sidebar-splitview-sidebar-child-2 {
     width: 100%;
-    margin-top: 2.5rem;
+    margin-top: clamp(0.25rem, 3vh, 1.5rem);
+}
+
+/* On small or collapsed sidebars, move the same slider to a reserved row below the reader. */
+#reader-inline-progress {
+    grid-column: 1 / -1;
+    display: none;
+    padding-inline: 1rem;
+    border-top: 1px solid var(--borderColor);
+}
+#reader-inline-progress:has(> #progress[style*="visibility: visible"]) {
+    display: block;
+}
+#reader-inline-progress > #progress {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin: 0;
+}
+#reader-inline-progress #progress-title,
+#reader-inline-progress #progress > br {
+    display: none;
+}
+#reader-inline-progress .progress-bar {
+    flex: 1;
+    min-width: 0;
 }
 
 /* Gap + Divider */

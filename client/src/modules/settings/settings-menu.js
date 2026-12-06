@@ -170,6 +170,15 @@ export class SettingsMenu {
         const style = getComputedStyle(document.documentElement);
         this.settingsMenu.querySelector("#settings-heading").textContent = style.getPropertyValue("--ui_tooltip_settings").trim();
         this.settingsMenu.querySelector("#settings-close").setAttribute("aria-label", style.getPropertyValue("--ui_library_backup_close").trim());
+        const localized = (name) => style.getPropertyValue("--ui_" + name).trim().replace(/^"|"$/g, "");
+        this.settingsMenu.querySelector("#settings-reset-btn").textContent = localized("reset");
+        for (const input of this.settingsMenu.querySelectorAll(".myColor")) {
+            const pair = input.id.match(/^setting_(light|dark)_(mainColor|fontColor|bgColor)/);
+            if (pair) {
+                const mode = pair[1] + "Mode";
+                input.setAttribute("aria-label", [localized(mode + "_title"), localized(mode + "_" + pair[2])].join(" · "));
+            }
+        }
         for (const el of this.settingsMenu.querySelectorAll("[data-config-label]")) {
             el.textContent = style.getPropertyValue(el.dataset.configLabel).trim().replace(/^"|"$/g, "");
         }
@@ -717,7 +726,7 @@ export class SettingsMenu {
     #createResetButton() {
         const resetButton = document.createElement("button");
         resetButton.setAttribute("id", "settings-reset-btn");
-        resetButton.setAttribute("aria-label", "settings-reset-btn");
+        resetButton.type = "button";
         resetButton.addEventListener("click", (e) => {
             this.settingsObj.loadDefaultSettings();
             this.settingsObj.saveSettings(true, true);

@@ -84,6 +84,8 @@
     --ui_dropZoneText_en: "Drag & drop or choose files";
     --ui_dropZoneText_anonymous_zh: "拖拽文件到此处或选择文件（匿）";
     --ui_dropZoneText_anonymous_en: "Drag & drop or choose files (anon)";
+    --ui_wholeBookProgress_zh: "全书阅读进度";
+    --ui_wholeBookProgress_en: "Whole-book progress";
     --ui_readingProgress: "";
     --ui_readingProgress_zh: "阅读进度：";
     --ui_readingProgress_en: "Progress: "; /* Have to use chinese colon and replace it later */
@@ -183,12 +185,16 @@
     --ui_paragraphIndent_en: "First-Line Indent";
     --ui_textAlign_zh: "文字两端对齐";
     --ui_textAlign_en: "Text Justification";
+    --ui_lightMode_title_zh: "日间主题";
+    --ui_lightMode_title_en: "Day theme";
     --ui_lightMode_mainColor_zh: "主题颜色";
     --ui_lightMode_mainColor_en: "Theme Color";
     --ui_lightMode_fontColor_zh: "字体颜色";
     --ui_lightMode_fontColor_en: "Font Color";
     --ui_lightMode_bgColor_zh: "背景颜色";
     --ui_lightMode_bgColor_en: "Background Color";
+    --ui_darkMode_title_zh: "夜间主题";
+    --ui_darkMode_title_en: "Night theme";
     --ui_darkMode_mainColor_zh: "主题颜色";
     --ui_darkMode_mainColor_en: "Theme Color";
     --ui_darkMode_fontColor_zh: "字体颜色";
@@ -822,6 +828,7 @@
     --ui_dropZoneText_anonymous: var(--ui_dropZoneText_anonymous_zh);
     --fontFamily_title: var(--fontFamily_title_zh);
     --fontFamily_body: var(--fontFamily_body_zh);
+    --ui_wholeBookProgress: var(--ui_wholeBookProgress_zh);
     --ui_readingProgress: var(--ui_readingProgress_zh);
     --seal_width: var(--seal_width_zh);
     --seal_url: var(--seal_url_zh);
@@ -853,9 +860,11 @@
     --ui_paragraphSpacing: var(--ui_paragraphSpacing_zh);
     --ui_paragraphIndent: var(--ui_paragraphIndent_zh);
     --ui_textAlign: var(--ui_textAlign_zh);
+    --ui_lightMode_title: var(--ui_lightMode_title_zh);
     --ui_lightMode_mainColor: var(--ui_lightMode_mainColor_zh);
     --ui_lightMode_fontColor: var(--ui_lightMode_fontColor_zh);
     --ui_lightMode_bgColor: var(--ui_lightMode_bgColor_zh);
+    --ui_darkMode_title: var(--ui_darkMode_title_zh);
     --ui_darkMode_mainColor: var(--ui_darkMode_mainColor_zh);
     --ui_darkMode_fontColor: var(--ui_darkMode_fontColor_zh);
     --ui_darkMode_bgColor: var(--ui_darkMode_bgColor_zh);
@@ -1067,6 +1076,7 @@
     --ui_dropZoneText_anonymous: var(--ui_dropZoneText_anonymous_en);
     --fontFamily_title: var(--fontFamily_title_en);
     --fontFamily_body: var(--fontFamily_body_en);
+    --ui_wholeBookProgress: var(--ui_wholeBookProgress_en);
     --ui_readingProgress: var(--ui_readingProgress_en);
     --seal_width: var(--seal_width_en);
     --seal_url: var(--seal_url_en);
@@ -1098,9 +1108,11 @@
     --ui_paragraphSpacing: var(--ui_paragraphSpacing_en);
     --ui_paragraphIndent: var(--ui_paragraphIndent_en);
     --ui_textAlign: var(--ui_textAlign_en);
+    --ui_lightMode_title: var(--ui_lightMode_title_en);
     --ui_lightMode_mainColor: var(--ui_lightMode_mainColor_en);
     --ui_lightMode_fontColor: var(--ui_lightMode_fontColor_en);
     --ui_lightMode_bgColor: var(--ui_lightMode_bgColor_en);
+    --ui_darkMode_title: var(--ui_darkMode_title_en);
     --ui_darkMode_mainColor: var(--ui_darkMode_mainColor_en);
     --ui_darkMode_fontColor: var(--ui_darkMode_fontColor_en);
     --ui_darkMode_bgColor: var(--ui_darkMode_bgColor_en);
@@ -1349,9 +1361,6 @@
 }
 #setting-tab-about::before {
     content: var(--ui_setting_tab_about);
-}
-#settings-reset-btn::before {
-    content: var(--ui_reset);
 }
 #settingLabel-setting_ui_language::before {
     content: var(--ui_language);
