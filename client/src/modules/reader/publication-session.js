@@ -393,6 +393,14 @@ export async function openPublicationSession(
             void show(at);
             return true;
         },
+        turnScreen(delta) {
+            if (!current || pending) return false;
+            if (current.stage.scrollScreen(delta)) return true;
+            const at = neighbor(delta);
+            // Returning across a boundary lands on the last screen, not the start
+            // of the previous chapter. Fixed spreads use the same spine order as arrows.
+            return at >= 0 && show(at, undefined, delta < 0);
+        },
         canMove(delta) {
             return neighbor(delta) >= 0;
         },

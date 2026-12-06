@@ -20,18 +20,23 @@ function scrollAxis(doc) {
     return { root, horizontal, vertical, sign: horizontal && (vertical ? vertical.endsWith('-rl') : rootStyle.direction === 'rtl') ? -1 : 1,
         length: Math.max(0, horizontal ? root.scrollWidth - root.clientWidth : root.scrollHeight - root.clientHeight) };
 }
+// Give focused nested lists, tables and media widgets the browser's normal scrolling.
+function takesOwnScroll(doc, target) {
+    for (let el = target?.closest?.('*'); el && el !== doc.documentElement && el !== doc.body; el = el.parentElement) {
+        if (el.matches('input,select,textarea,video,audio') || el.isContentEditable) return true;
+        const style = doc.defaultView.getComputedStyle(el);
+        const scrollable = axis => /^(?:auto|scroll|overlay)$/.test(style[`overflow${axis}`]);
+        if ((el.scrollHeight > el.clientHeight + 1 && scrollable('Y')) ||
+            (el.scrollWidth > el.clientWidth + 1 && scrollable('X'))) return true;
+    }
+    return false;
+}
 function bindVerticalScrolling(doc, options, onMove) {
     const win = doc.defaultView;
     function positionBy(target, amount) {
         const { root, vertical, sign, length } = scrollAxis(doc);
         if (!vertical || length < 1 || !amount) return false;
-        // Let a table, pre, player, or other independently scrollable widget handle its own input.
-        for (let el = target?.closest?.('*'); el && el !== root && el !== doc.body; el = el.parentElement) {
-            if (el.matches('input,select,textarea,video,audio,[contenteditable="true"]')) return false;
-            const scrollable = axis => /^(?:auto|scroll|overlay)$/.test(win.getComputedStyle(el)[`overflow${axis}`]);
-            if ((el.scrollHeight > el.clientHeight + 1 && scrollable('Y')) ||
-                (el.scrollWidth > el.clientWidth + 1 && scrollable('X'))) return false;
-        }
+        if (takesOwnScroll(doc, target)) return false;
         const before = root.scrollLeft;
         const origin = Math.sign(before) || sign;
         const next = Math.max(0, Math.min(length, Math.abs(before) + amount));
@@ -115,6 +120,25 @@ async function prepareSingle(pkg, index, { signal } = {}) {
         } else root.scrollTop = next;
         return true;
     }
+    // One logical screen with a little overlap keeps the last visible lines in view.
+    // Use the same axis/origin as saved positions, including vertical-rl scrolling.
+    function scrollScreen(delta) {
+        const doc = frame?.contentDocument;
+        if (!ready || !doc || item.layout === 'fixed') return false;
+        const { root, horizontal, sign, length } = scrollAxis(doc);
+        const offset = horizontal ? root.scrollLeft : root.scrollTop;
+        const distance = Math.abs(offset);
+        if ((delta > 0 ? length - distance : distance) <= 1) return false;
+        const size = horizontal ? root.clientWidth : root.clientHeight;
+        const next = Math.min(length, Math.max(0, distance + delta * Math.max(1, size * .9)));
+        activeFragment = '';
+        if (horizontal) {
+            const origin = Math.sign(offset) || sign;
+            root.scrollTo({ left: origin * next, behavior: 'instant' });
+            if (!offset && !root.scrollLeft && next > 1) root.scrollTo({ left: -origin * next, behavior: 'instant' });
+        } else root.scrollTo({ top: next, behavior: 'instant' });
+        return true;
+    }
     function fit() {
         if (!shell || !frame || item.layout !== 'fixed') return;
         const width = shell.clientWidth, height = shell.clientHeight;
@@ -192,7 +216,10 @@ async function prepareSingle(pkg, index, { signal } = {}) {
             }
             doc.addEventListener('click', navigate, opts);
             doc.addEventListener('auxclick', navigate, opts);
-            if (options.onKeyDown) doc.addEventListener('keydown', options.onKeyDown, opts);
+            if (options.onKeyDown) doc.addEventListener('keydown', event => {
+                if ((event.key === 'PageUp' || event.key === 'PageDown') && takesOwnScroll(doc, event.target)) return;
+                options.onKeyDown(event);
+            }, opts);
             unbindImages = bindEpubImageViewer(doc, { hostDocument: owner, original: true });
             // An explicit fragment is valid until a human scrolls away; programmatic restoration must not erase it.
             for (const name of ['wheel', 'touchmove', 'pointerdown', 'keydown']) doc.addEventListener(name, () => { activeFragment = ''; }, { ...opts, passive: true });
@@ -224,7 +251,7 @@ async function prepareSingle(pkg, index, { signal } = {}) {
             return stage;
         } catch (error) { rejectLoad = null; dispose(); throw error; }
     }
-    const stage = { layout: item.layout, item, mount, dispose, getPosition, goTo, setZoom, getZoom: () => zoom, setSpreadSide(side) { spreadSide = side; fit(); },
+    const stage = { layout: item.layout, item, mount, dispose, getPosition, goTo, scrollScreen, setZoom, getZoom: () => zoom, setSpreadSide(side) { spreadSide = side; fit(); },
         get frame() { return frame; }, get document() { return ready ? frame?.contentDocument ?? null : null; },
         get viewport() { return viewport; },
         getSearchDocument() {

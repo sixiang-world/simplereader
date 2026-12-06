@@ -76,7 +76,7 @@
             "content": [
                 "##跳转至指定章节##：点击 **目录** 中指定的章节名称",
                 "##上下翻页##：使用 **← → 方向键** 翻页，或在设置中开启 **无限滚动模式**（推荐同时开启「让无限滚动更容易触发」）",
-                "##上下章节跳转##：使用 **Page Up / Page Down 键** 跳转至上或下一章节",
+                "##逐屏阅读##：原书排版 EPUB 中，**Page Up / Page Down** 向前或向后翻一屏，到章首或章末再按一次才跨章；固定版式按页或跨页翻阅。易笺排版和 TXT 仍是跳章。",
                 "##退出阅读##：按 **Esc** 退出阅读，返回书架"
             ]
         },
@@ -174,7 +174,7 @@
             "content": [
                 "##Jump to a Chapter##: Click a **chapter title** in the **TOC** to jump to that chapter.",
                 "##Turn Pages##: Use the **← → arrow keys** to turn pages, or enable **Infinite Scroll** in settings (recommended: also enable **Easier Infinite Scrolling**).",
-                "##Navigate Chapters##: Use **Page Up / Page Down keys** to jump to the previous or next chapter.",
+                "##Read by screen##: In publisher-layout EPUBs, **Page Up / Page Down** moves one screen. Press again at a chapter edge to cross it. Fixed layouts turn by page or spread. In reader layout and TXT, the keys still jump by chapter.",
                 "##Exit Reading##: Press **Esc** to exit reading and return to the bookshelf."
             ]
         },

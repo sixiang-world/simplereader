@@ -135,7 +135,7 @@ Drag and drop **TXT or EPUB files** into the interface, or double-click to selec
 
 - Left sidebar TOC for chapter navigation
 - **Arrow keys** to turn pages, or enable Infinite Scroll mode (recommended: also enable Easier Infinite Scrolling for smoother turns)
-- **Page Up / Page Down** to jump between chapters
+- **Page Up / Page Down** moves one screen in publisher-layout EPUBs. Press again at a chapter edge to cross it. Fixed layouts turn by page or spread; TXT and reader-layout EPUBs still jump by chapter.
 - **F** for full-text search, **G** for quick jump
 - **Esc** to return to bookshelf
 

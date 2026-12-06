@@ -1119,6 +1119,18 @@ export function initReader() {
             return;
         }
 
+        // In publisher layout PgUp/PgDn follow the text; arrows still jump by spine item.
+        // Do not throttle in-chapter taps or send a held key into the host during a load.
+        const epub = CONFIG.VARS.EPUB_SESSION;
+        if (epub?.isOriginal && (e.key === "PageUp" || e.key === "PageDown")) {
+            const previous = e.key === "PageUp";
+            if (!CONFIG.CONST_CONFIG.SHORTCUTS[previous ? "page_up" : "page_down"] || search.isOpen ||
+                e.target?.isContentEditable || e.target?.closest?.("dialog, [role=dialog], button, audio, video")) return;
+            e.preventDefault();
+            await epub.turnScreen(previous ? -1 : 1);
+            return;
+        }
+
         if (window.isKeyboardNavigation) {
             return;
         }

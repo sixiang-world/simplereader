@@ -247,10 +247,10 @@
     --ui_arrow_left_en: "Previous Page";
     --ui_arrow_right_zh: "向后翻页";
     --ui_arrow_right_en: "Next Page";
-    --ui_page_up_zh: "上一章节";
-    --ui_page_up_en: "Previous Chapter";
-    --ui_page_down_zh: "下一章节";
-    --ui_page_down_en: "Next Chapter";
+    --ui_page_up_zh: "向前翻屏 / 跳章";
+    --ui_page_up_en: "Previous Screen / Chapter";
+    --ui_page_down_zh: "向后翻屏 / 跳章";
+    --ui_page_down_en: "Next Screen / Chapter";
     --ui_esc_zh: "退出阅读";
     --ui_esc_en: "Exit Reading";
 
