@@ -27,7 +27,10 @@ await withBrowserTest(async ({ browser, productionURL }) => {
     try {
         await page.goto(productionURL + "/reader/?auto_open_last_book=false&epub_original_layout=true");
         await page.waitForFunction(() => document.querySelector("#dropzone-text")?.classList.contains("dropzone-text-text"));
-        if (await page.locator(".changelog-popup").isVisible()) await page.keyboard.press("Escape");
+        await page.evaluate(() => window.fetchVersionDataPromise);
+        const changelog = page.locator(".changelog-popup");
+        if (await changelog.isVisible()) await changelog.locator(".swal2-confirm").click();
+        await changelog.waitFor({ state: "hidden" });
         const chooser = page.waitForEvent("filechooser");
         await page.locator("#open-reader-files").click();
         await (await chooser).setFiles({ buffer: await book(), name: "occurrence.epub", mimeType: "application/epub+zip" });
@@ -54,7 +57,27 @@ await withBrowserTest(async ({ browser, productionURL }) => {
                     return range.startContainer.parentElement.closest("[id]").id === id &&
                         r.top >= -1 && r.bottom <= w.innerHeight + 1 && r.left >= -1 && r.right <= w.innerWidth + 1;
                 });
-            }, { id, text }, { timeout: 5500 });
+            }, { id, text }, { timeout: 5500 }).catch(async error => {
+                // CI can distinguish the wrong hit, no hit, and glyphs outside
+                // the viewport instead of reporting the same generic timeout.
+                const actual = await page.evaluate(() => {
+                    const active = document.querySelector("#content [data-epub-primary]")?.contentWindow;
+                    const hit = active?.CSS.highlights.get("easyreader-search-hit");
+                    const rects = [...(hit ?? [])].map(range => {
+                        const { left, top, right, bottom } = range.getBoundingClientRect();
+                        return { text: range.toString(), id: range.startContainer.parentElement.closest("[id]")?.id, left, top, right, bottom };
+                    });
+                    return {
+                        status: document.querySelector(".search-status")?.dataset.searchLabel,
+                        staging: Boolean(document.querySelector("#content [data-staging]")),
+                        docWritingMode: active?.getComputedStyle(active.document.documentElement).writingMode,
+                        scroll: active && [active.scrollX, active.scrollY],
+                        viewport: active && [active.innerWidth, active.innerHeight],
+                        rects,
+                    };
+                }).catch(() => null);
+                throw new Error(`Expected visible search hit ${id} (${text}); last state: ${JSON.stringify(actual)}`, { cause: error });
+            });
         }
         await forward.click();
         await expectHit("hit-80", "Northstar");
