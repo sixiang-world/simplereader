@@ -1030,6 +1030,37 @@ export function initReader() {
     const content = CONFIG.DOM_ELEMENT.CONTENT_CONTAINER;
     content.removeEventListener("reader-title-navigation", handleTitleNavigation);
     content.addEventListener("reader-title-navigation", handleTitleNavigation);
+    // Save after native scrolling actually moved the viewport. A wheel callback can run
+    // before paint, and must not treat a previous TOC jump as the user's new position.
+    let manualScroll = null, progressFrame = 0;
+    const markManualScroll = () => {
+        if (CONFIG.VARS.INIT || !CONFIG.VARS.IS_BOOK_OPENED || CONFIG.VARS.EPUB_SESSION?.isOriginal) return;
+        manualScroll = {
+            book: CONFIG.VARS.BOOK_ID,
+            chunks: CONFIG.VARS.FILE_CONTENT_CHUNKS,
+            page: CONFIG.VARS.CURRENT_PAGE,
+            expires: performance.now() + 1500,
+        };
+    };
+    const cancelManualScroll = () => { manualScroll = null; };
+    document.addEventListener("pointerdown", cancelManualScroll, true);
+    document.addEventListener("keydown", cancelManualScroll, true);
+    content.addEventListener("touchmove", (event) => {
+        if (event.isTrusted) markManualScroll();
+    }, { passive: true });
+    content.addEventListener("scroll", () => {
+        if (!manualScroll || progressFrame) return;
+        progressFrame = requestAnimationFrame(() => {
+            progressFrame = 0;
+            const manual = manualScroll;
+            if (manual && performance.now() <= manual.expires && CONFIG.VARS.IS_BOOK_OPENED && !CONFIG.VARS.INIT &&
+                manual.book === CONFIG.VARS.BOOK_ID && manual.chunks === CONFIG.VARS.FILE_CONTENT_CHUNKS &&
+                manual.page === CONFIG.VARS.CURRENT_PAGE && content.style.visibility === "visible") {
+                GetScrollPositions(true, true);
+            }
+        });
+    }, { passive: true });
+
     /**
      * Handle scroll events for reading progress
      */
@@ -1061,17 +1092,7 @@ export function initReader() {
 
             // Allow scroll events for the content container and TOC container
             if (isElementInContainer(target, [CONTENT_CONTAINER, TOC_CONTAINER])) {
-                if (isElementInContainer(target, CONTENT_CONTAINER)) {
-                    if (!CONFIG.VARS.INIT && e.isTrusted) {
-                        const bookId = CONFIG.VARS.BOOK_ID;
-                        const chunks = CONFIG.VARS.FILE_CONTENT_CHUNKS;
-                        requestAnimationFrame(() => {
-                            if (bookId === CONFIG.VARS.BOOK_ID && chunks === CONFIG.VARS.FILE_CONTENT_CHUNKS) {
-                                GetScrollPositions();
-                            }
-                        });
-                    }
-                }
+                if (e.isTrusted && isElementInContainer(target, CONTENT_CONTAINER)) markManualScroll();
                 return;
             }
 
