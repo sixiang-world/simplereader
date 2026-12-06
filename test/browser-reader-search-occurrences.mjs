@@ -35,28 +35,25 @@ await withBrowserTest(async ({ browser, productionURL }) => {
                 }
                 return workerSend.call(this, message, ...rest);
             };
-            const observed = new WeakSet();
-            new MutationObserver(() => {
-                for (const f of document.querySelectorAll("#content [data-staging] iframe[data-epub-primary]")) {
-                    if (observed.has(f)) continue;
-                    observed.add(f);
-                    f.addEventListener("load", () => {
-                        const w = f.contentWindow, d = f.contentDocument, target = d?.getElementById("hit-165");
-                        if (target?.textContent !== "縦書") return;
-                        const r = d.createRange(); r.selectNodeContents(target);
-                        evidence.push({
-                            staging: f.closest("[data-staging]") !== null,
-                            hostVisibility: getComputedStyle(f).visibility,
-                            documentVisibility: d.visibilityState,
-                            frame: [w.innerWidth, w.innerHeight],
-                            writingMode: w.getComputedStyle(d.documentElement).writingMode,
-                            hitVisibility: w.getComputedStyle(target).visibility,
-                            hitDisplay: w.getComputedStyle(target).display,
-                            rects: [...r.getClientRects()].map(rect => rect.toJSON()),
-                        });
-                    });
-                }
-            }).observe(document, { childList: true, subtree: true });
+            document.addEventListener("load", ({ target: f }) => {
+                if (!f.matches?.("#content [data-staging] iframe[data-epub-original]")) return;
+                const w = f.contentWindow, d = f.contentDocument, target = d?.getElementById("hit-165");
+                if (target?.textContent !== "縦書") return;
+                const host = f.closest(".epub-publication-stage");
+                const r = d.createRange(); r.selectNodeContents(target);
+                evidence.push({
+                    staging: true,
+                    hostOpacity: getComputedStyle(host).opacity,
+                    hostInert: host.inert,
+                    hostVisibility: getComputedStyle(f).visibility,
+                    documentVisibility: d.visibilityState,
+                    frame: [w.innerWidth, w.innerHeight],
+                    writingMode: w.getComputedStyle(d.documentElement).writingMode,
+                    hitVisibility: w.getComputedStyle(target).visibility,
+                    hitDisplay: w.getComputedStyle(target).display,
+                    rects: [...r.getClientRects()].map(rect => rect.toJSON()),
+                });
+            }, true);
         });
         await page.goto(productionURL + "/reader/?auto_open_last_book=false&epub_original_layout=true");
         await page.waitForFunction(() => document.querySelector("#dropzone-text")?.classList.contains("dropzone-text-text"));
@@ -125,6 +122,11 @@ await withBrowserTest(async ({ browser, productionURL }) => {
         await input.fill("縦書");
         await backward.click(); // Reverse search from another chapter must choose its last match.
         await expectHit("hit-165", "縦書");
+        const staging = await page.evaluate(() => window.__verticalEvidence.find(e => e.staging));
+        assert.equal(staging?.hostOpacity, "0", "candidate remains unpainted while measuring text");
+        assert.equal(staging.hostInert, true, "candidate cannot receive focus before publication");
+        assert.equal(staging.hitVisibility, "visible", "only author styles determine visibility inside the hidden stage");
+        assert.ok(staging.rects.some(r => r.width > 0 && r.height > 0), "staged text has measurable layout");
         const x1 = await frame.evaluate(f => f.contentDocument.scrollingElement.scrollLeft);
         await backward.click();
         await expectHit("hit-80", "縦書");
