@@ -18,6 +18,11 @@ await withBrowserTest(async ({ browser, baseURL }) => {
         return bookshelf.enabled && document.querySelector("#dropzone-text")?.classList.contains("dropzone-text-text");
     }, null, { timeout: 20000 });
 
+    const changelog = page.locator(".changelog-popup");
+    if (await changelog.isVisible()) {
+        await changelog.locator(".swal2-confirm").click();
+        await changelog.waitFor({ state: "hidden" });
+    }
     const drop = async (names) => {
         await page.evaluate(async ({ names, epub }) => {
             const C = await import("/client/src/config/index.js");
@@ -35,6 +40,9 @@ await withBrowserTest(async ({ browser, baseURL }) => {
             overlay.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: transfer }));
         }, { names, epub });
     };
+    const bookFrame = "#content iframe[data-epub-primary]";
+    const chapter = page.frameLocator(bookFrame);
+    const passage = chapter.getByText("Only rendered after opening from the shelf.", { exact: true });
     const readState = () => page.evaluate(async () => {
         const C = await import("/client/src/config/index.js");
         const { bookshelf } = await import("/client/src/modules/bookshelf/bookshelf.js");
@@ -43,7 +51,9 @@ await withBrowserTest(async ({ browser, baseURL }) => {
         return {
             current: C.VARS.FILENAME,
             open: C.VARS.IS_BOOK_OPENED,
-            rendered: C.DOM_ELEMENT.CONTENT_CONTAINER.textContent,
+            rendered:
+                C.DOM_ELEMENT.CONTENT_CONTAINER.querySelector("iframe[data-epub-primary]")?.contentDocument?.body?.textContent ??
+                C.DOM_ELEMENT.CONTENT_CONTAINER.textContent,
             visibility: getComputedStyle(C.DOM_ELEMENT.CONTENT_CONTAINER).visibility,
             lastOpened: localStorage.getItem("STR-Filename"),
             books: records.map(({ name, displayName, processed, is_epub }) => ({ name, displayName, processed, is_epub })),
@@ -54,6 +64,7 @@ await withBrowserTest(async ({ browser, baseURL }) => {
     await page.locator('.bookshelf [data-filename="second.epub"]').waitFor({ state: "visible" });
     const batch = await readState();
     assert.equal(batch.open, false);
+    assert.equal(await page.locator(bookFrame).count(), 0, "batch import does not mount an EPUB");
     assert.equal(batch.rendered.trim(), "");
     assert.ok(!batch.lastOpened);
     assert.equal(batch.books.length, 3);
@@ -68,9 +79,30 @@ await withBrowserTest(async ({ browser, baseURL }) => {
         return bookshelf.openBook(id);
     }, epubId);
     assert.equal(opened, true);
+    await passage.waitFor({ state: "visible" });
+    const openedDocument = await passage.evaluateHandle(el => el.ownerDocument);
     const current = await readState();
     assert.equal(current.current, "batch.epub");
     assert.match(current.rendered, /Only rendered after opening from the shelf/);
+
+    // Embedded book keys must not consume browser shortcuts; host dialog input
+    // must not accidentally run book shortcuts while entering an ordinary query.
+    await passage.click();
+    assert.equal(await passage.evaluate(el => el.dispatchEvent(new KeyboardEvent("keydown", {
+        key: "f", ctrlKey: true, bubbles: true, cancelable: true,
+    }))), true, "Ctrl+F is reserved for the browser");
+    assert.equal(await page.locator("#searchDlg").count(), 0);
+    await page.keyboard.press("f");
+    const search = page.locator("#searchDlg input.search-txt");
+    await search.waitFor({ state: "visible" });
+    assert.ok(await search.evaluate(el => el.ownerDocument.activeElement === el), "search focuses its own input");
+    await search.pressSequentially("find games");
+    assert.equal(await search.inputValue(), "find games");
+    assert.equal(await page.locator("#goLineDlg").count(), 0);
+    await passage.click();
+    await page.keyboard.press("Escape");
+    await search.waitFor({ state: "detached" });
+    assert.ok(await passage.isVisible(), "Escape in the embedded page closes search rather than the book");
 
     await drop(["another.txt", "another.epub"]);
     await page.locator('.bookshelf [data-filename="another.epub"]').waitFor({ state: "attached" });
@@ -80,6 +112,10 @@ await withBrowserTest(async ({ browser, baseURL }) => {
     assert.equal(after.lastOpened, current.lastOpened);
     assert.equal(after.rendered, current.rendered);
     assert.equal(after.visibility, "visible");
+    assert.ok(await passage.isVisible(), "the same EPUB page remains readable after another batch import");
+    assert.ok(await passage.evaluate((el, previous) => el.ownerDocument === previous, openedDocument),
+        "another batch import did not remount the current document");
+    await openedDocument.dispose();
 
     await drop(["single.log"]);
     await page.locator('#content[data-reader-mode="log"]').getByText("Sample text.").waitFor({ state: "visible" });

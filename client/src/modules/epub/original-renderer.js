@@ -206,7 +206,8 @@ async function prepareSingle(pkg, index, { signal } = {}) {
                     else if (zoom !== 'fit') { event.preventDefault(); shell.scrollBy(event.deltaX,event.deltaY); }
                 }, { ...opts, passive: false });
                 doc.addEventListener('keydown', event => {
-                    if (event.altKey || event.key === 'Tab') return;
+                    if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey ||
+                        (event.shiftKey && event.key !== '+') || event.target?.closest?.('button,input,select,textarea,[contenteditable=true]')) return;
                     const v = ['+','='].includes(event.key) ? scale * 1.25 : event.key === '-' ? scale / 1.25 : event.key === '0' ? 'fit' : null;
                     if (v !== null) { event.preventDefault(); setZoom(v); options.onZoom?.(zoom); }
                 }, opts);

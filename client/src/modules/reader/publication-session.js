@@ -12,6 +12,7 @@ import { sourceSignature } from "../../../../shared/core/text/source-position.js
 import { writeBookProgress } from "../../core/book-progress.js";
 import { refreshBookmarkControls } from "./bookmarks.js";
 import { reader } from "./reader.js";
+import { search } from "./search.js";
 
 const blockSelector =
     "p,li,h1,h2,h3,h4,h5,h6,td,th,figcaption,pre,dt,dd,blockquote,div,section,article,figure,body,svg";
@@ -261,6 +262,7 @@ export async function openPublicationSession(
     function frameKeys(e) {
         if (
             e.defaultPrevented ||
+            e.isComposing ||
             e.altKey ||
             e.metaKey ||
             e.ctrlKey ||
@@ -269,6 +271,12 @@ export async function openPublicationSession(
             e.target.closest?.("input,textarea,select,button,[contenteditable=true]")
         )
             return;
+        // Frame events do not bubble into the host, so give its search dialog the
+        // same priority as its document-level Escape capture handler.
+        if (search.isOpen) {
+            if (e.key === "Escape") { e.preventDefault(); search.close(); }
+            return;
+        }
         if (["ArrowLeft", "ArrowRight", "PageUp", "PageDown", "Escape", "f", "g"].includes(e.key))
             document.onkeydown?.(e);
     }

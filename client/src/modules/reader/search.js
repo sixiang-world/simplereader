@@ -63,6 +63,8 @@ function cancelSearch() {
  * @namespace
  */
 export const search = {
+    get isOpen() { return Boolean(searchDlg); },
+
     /**
      * Show the search dialog
      */

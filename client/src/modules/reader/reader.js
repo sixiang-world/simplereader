@@ -1112,6 +1112,8 @@ export function initReader() {
      * Handle keyboard navigation
      */
     document.onkeydown = async (e) => {
+        if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey ||
+            e.target?.closest?.("input,textarea,select,[contenteditable=true]")) return;
         const dropzone = CONFIG.DOM_ELEMENT.DROPZONE;
         if (!(isVariableDefined(dropzone) && dropzone.style.visibility === "hidden")) {
             return;
