@@ -4,21 +4,29 @@ All notable changes to this project will be documented in this file.
 
 ---
 
+## [2.8.0] — 2026-12-06
+
+- EPUB 默认使用原书排版，保留书内样式、字体与图片。想继续用易笺的字号、段落、繁简转换或按章打开，可在「设置 → 阅读界面 → 正文」关闭「EPUB 使用原书排版」后重新打开书籍。
+- 固定版式按原书页面等比缩放，书籍与窗口允许时可双页并排。原书排版也保留 EPUB 中的竖排和注音。
+- EPUB 插图可单独打开，支持适应屏幕、原始大小和缩放。使用易笺排版时也会保留图组、图注、注音和表格标题。
+
+**English**
+
+- EPUB now uses publisher layout by default, preserving styles, fonts, and images bundled with the book. To use SimpleReader’s font size, paragraph spacing, Chinese conversion, or chapter loading, turn off “Use publisher layout for EPUB” in Settings → Reader UI → Main Content and reopen the book.
+- Fixed-layout pages scale proportionally and appear side by side when the book and window allow it. Publisher layout also preserves vertical text and ruby annotations.
+- Open EPUB illustrations separately to fit them to the screen, view them at actual size, or zoom in. Reader layout also preserves figures, captions, ruby annotations, and table titles.
+
 ## [2.7.0] — 2026-12-06
 
 - Windows 桌面开书：在 Edge 或 Chrome 中把易笺安装为应用后，可从资源管理器的「打开方式」选择易笺。把它设为 EPUB 默认应用后即可双击开书；不会接管 TXT。
-- 再打开一本 EPUB 时会优先复用当前窗口，沿用「阅读界面」中的 EPUB 排版设置。新书准备好才切换；如果文件损坏或无法读取，原书仍可继续读。
+- 再打开一本 EPUB 时会优先复用当前窗口，沿用整本或按章设置。新书准备好才切换；如果文件损坏或无法读取，原书仍可继续读。
 - 「设置 → 综合设置」最底部显示「离线阅读已就绪」后，断网也能从资源管理器打开一本从未导入过的本地 EPUB，无须先把书加入书库。
-- EPUB 新增原书排版：在「设置 → 阅读界面 → 正文」切换，重新打开生效。原书排版使用书内样式、字体与图片；固定版式按作者画布等比显示，支持符合条件的双页并排。关闭后仍可用易笺排版和自定义阅读设置。
-- EPUB 支持单独查看大图，可适应屏幕、查看原始大小和缩放。易笺排版保留安全的图片尺寸、SVG 图组、图注、注音和表格标题。
 
 **English**
 
 - Open EPUBs from Windows File Explorer: install SimpleReader as an app in Edge or Chrome and choose it under Open with. Set it as your default EPUB app for double-click opening. TXT associations are unchanged.
-- Opening another EPUB normally reuses the current window and respects your EPUB layout settings. The reader switches only when the new book is ready; if it cannot read the file, the current book stays open.
+- Opening another EPUB normally reuses the current window and respects your whole-book or chapter setting. The reader switches only when the new book is ready; if it cannot read the file, the current book stays open.
 - Once the bottom of Settings → General says that offline reading is ready, File Explorer can open a local EPUB even offline. The book does not have to be in your library first.
-- EPUB adds publisher layout. Switch it in Settings → Reader UI → Main Content and reopen the book. It uses bundled styles, fonts, and images and scales fixed-layout pages proportionally, with facing pages when the book and window allow it. Turn it off to use SimpleReader’s reading settings.
-- Open EPUB illustrations in a separate viewer with Fit to screen, Actual size, and zoom. Reader layout preserves safe image dimensions, SVG figures, captions, ruby annotations, and table titles.
 
 ## [2.6.0] — 2026-12-05
 
