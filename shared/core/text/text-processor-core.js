@@ -243,9 +243,22 @@ export class TextProcessorCore {
      */
     static async getLanguageAndEncodingFromBook(file) {
         try {
-            const fileSample = file.slice(0, CONFIG_CONST.CONST_FILE.LOOKUP_SAMPLE_SMALL);
-            const buffer = await fileSample.arrayBuffer();
-            return await this.getLanguageAndEncodingFromBookBuffer(buffer);
+            const size = CONFIG_CONST.CONST_FILE.LOOKUP_SAMPLE_SMALL;
+            // Copyright headers can be entirely ASCII. Look at a bounded series of
+            // independent windows rather than concatenating unrelated chunks of bytes.
+            const starts = new Set([0, size, Math.floor(file.size / 2), Math.max(0, file.size - size)]);
+            for (const start of starts) {
+                if (start >= file.size) continue;
+                const sample = new Uint8Array(await file.slice(start, start + size).arrayBuffer());
+                if (!sample.some(byte => byte >= 128 || byte === 0)) continue;
+                // Ignore a leading ASCII-only preface, not interior ASCII bytes of
+                // a multibyte encoding. Preserve UTF-16 BOM and null bytes.
+                const first = sample.findIndex(byte => byte >= 128 || byte === 0);
+                const probe = first > 32 ? sample.subarray(first) : sample;
+                return await this.getLanguageAndEncodingFromBookBuffer(probe, start > 0 && probe === sample,
+                    start + size < file.size);
+            }
+            return { isEastern: false, encoding: "utf-8" };
         } catch (error) {
             console.error("Error detecting encoding:", error);
             return {
@@ -261,22 +274,34 @@ export class TextProcessorCore {
      * @returns {Promise<{isEastern: boolean, encoding: string}>} The language and encoding of the book.
      * @public
      */
-    static async getLanguageAndEncodingFromBookBuffer(buffer) {
+    static async getLanguageAndEncodingFromBookBuffer(buffer, midWindow = false, continues = false) {
         try {
-            let tempBuffer = new Uint8Array(buffer);
-
-            // If sample is too small, copy until reaching required size
-            while (tempBuffer.byteLength < CONFIG_CONST.CONST_FILE.LOOKUP_SAMPLE_SMALL) {
-                tempBuffer = new Uint8Array([...tempBuffer, ...tempBuffer]);
+            const bytes = new Uint8Array(buffer).subarray(0, CONFIG_CONST.CONST_FILE.LOOKUP_SAMPLE_SMALL);
+            if (!bytes.length) return { isEastern: false, encoding: "utf-8" };
+            let encoding;
+            if (bytes[0] === 0xff && bytes[1] === 0xfe) encoding = "utf-16le";
+            else if (bytes[0] === 0xfe && bytes[1] === 0xff) encoding = "utf-16be";
+            else if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) encoding = "utf-8";
+            else if (!bytes.includes(0)) {
+                // Test UTF-8 first without making a split multibyte code point
+                // at a sample boundary look like an invalid document.
+                let from = 0;
+                if (midWindow) while (from < 3 && (bytes[from] & 0xc0) === 0x80) from++;
+                try {
+                    const value = new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(from), { stream: continues });
+                    if (!from || /[^\x00-\x7f]/.test(value)) return { isEastern: this.getLanguage(value), encoding: "utf-8" };
+                } catch { /* Probe legacy encodings below. */ }
             }
-
-            const text = String.fromCharCode.apply(null, tempBuffer);
-            const detected = jschardet.detect(text).encoding || "utf-8";
-            const encoding = detected.toLowerCase() === "ascii" ? "utf-8" : detected;
-            return {
-                isEastern: TextProcessorCore.getLanguage(new TextDecoder(encoding).decode(tempBuffer)),
-                encoding,
-            };
+            if (!encoding) {
+                // Statistical detectors need more than a few bytes. Repeat a
+                // nonempty short sample in bounded storage; never double zero.
+                const probe = new Uint8Array(Math.ceil(CONFIG_CONST.CONST_FILE.LOOKUP_SAMPLE_SMALL / bytes.length) * bytes.length);
+                for (let at = 0; at < probe.length; at += bytes.length) probe.set(bytes, at);
+                const detected = jschardet.detect(String.fromCharCode(...probe)).encoding || "utf-8";
+                encoding = /^(?:gb2312|gbk|gb18030)$/i.test(detected) ? "gb18030"
+                    : detected.toLowerCase() === "ascii" ? "utf-8" : detected;
+            }
+            return { isEastern: this.getLanguage(new TextDecoder(encoding).decode(bytes)), encoding };
         } catch (error) {
             console.error("Error detecting encoding:", error);
             return {

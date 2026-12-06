@@ -38,10 +38,10 @@ export class EpubConverter {
         reportProgress("container");
         const opfPath = await this.#parseContainer(zip);
         reportProgress("opf");
-        const { metadata, manifest, spine } = await this.#parseOpf(zip, opfPath);
+        const { metadata, manifest, spine, ncxId } = await this.#parseOpf(zip, opfPath);
         const coverDataUrl = await this.#extractCoverDataUrl(zip, metadata.coverHref, manifest, opfPath);
         reportProgress("toc");
-        const tocEntries = await this.#parseToc(zip, manifest, opfPath);
+        const tocEntries = await this.#parseToc(zip, manifest, opfPath, ncxId);
         const occurrences = new Map();
         const chapters = [];
         for (const item of spine) {
@@ -254,7 +254,7 @@ export class EpubConverter {
             this.#resolveHref(item.href, book.opfPath) === path)) return null;
         const file = book.zip.file(path);
         if (!file) return null;
-        const xhtml = await file.async("text");
+        const xhtml = await file.async("xml");
         checkEpubAbort(signal);
         const doc = this.#parseXhtml(xhtml);
         book.zip.checkDocument(doc);
@@ -269,7 +269,7 @@ export class EpubConverter {
         const containerFile = zip.file("META-INF/container.xml");
         if (!containerFile) throw new Error("Invalid EPUB: missing META-INF/container.xml");
 
-        const xml = await containerFile.async("text");
+        const xml = await containerFile.async("xml");
         const doc = new DOMParser().parseFromString(xml, "application/xml");
         zip.checkDocument(doc);
         // Use getElementsByTagNameNS to handle default namespace
@@ -291,9 +291,12 @@ export class EpubConverter {
         const opfFile = zip.file(opfPath);
         if (!opfFile) throw new Error(`Invalid EPUB: OPF file not found at ${opfPath}`);
 
-        const xml = await opfFile.async("text");
+        const xml = await opfFile.async("xml");
         const doc = new DOMParser().parseFromString(xml, "application/xml");
         zip.checkDocument(doc);
+
+        if (doc.documentElement?.localName !== "package" || !doc.getElementsByTagNameNS("*", "spine").length ||
+            doc.getElementsByTagName("parsererror").length) throw new Error("Invalid EPUB: malformed OPF package or missing spine");
 
         // --- Metadata ---
         // Use getElementsByTagNameNS with the DC namespace first, then fall back to
@@ -384,7 +387,7 @@ export class EpubConverter {
             }
         }
 
-        return { metadata, manifest, spine };
+        return { metadata, manifest, spine, ncxId: spineEl?.getAttribute("toc") };
     }
 
     // ──────────────────────────────────────────────
@@ -398,38 +401,25 @@ export class EpubConverter {
      * @param {string} opfPath
      * @returns {Promise<Array<{label: string, href: string}>>}
      */
-    static async #parseToc(zip, manifest, opfPath) {
-        // Try EPUB3 nav first: manifest item whose properties include "nav"
-        const navEntry = Object.values(manifest).find(
-            (item) =>
-                item.mediaType === "application/xhtml+xml" &&
-                item.properties &&
-                item.properties.split(/\s+/).includes("nav")
-        ) || Object.values(manifest).find(
-            // Fallback: href contains "nav" (less reliable)
-            (item) => item.mediaType === "application/xhtml+xml" && item.href && item.href.includes("nav")
-        );
-
-        if (navEntry) {
-            try {
-                return await this.#parseNavToc(zip, navEntry.href, opfPath);
-            } catch (e) {
-                rethrowEpubControlError(e);
-                this.#logger.log("EPUB3 nav parse failed, trying NCX:", e);
+    static async #parseToc(zip, manifest, opfPath, ncxId) {
+        const items = Object.values(manifest);
+        const declaredNav = items.filter(item => item.properties?.split(/\s+/).includes("nav"));
+        const ncx = new Set([manifest[ncxId], ...items.filter(item => item.mediaType === "application/x-dtbncx+xml")].filter(Boolean));
+        // Some older publishers omitted properties="nav". Only try a conventional
+        // filename after the declared sources, never arbitrary chapter substrings.
+        const legacyNav = items.filter(item => !declaredNav.includes(item) &&
+            /(?:^|\/)(?:nav|toc)\.x?html?$/i.test(item.href) && item.mediaType === "application/xhtml+xml");
+        for (const [entries, parser] of [[declaredNav, this.#parseNavToc], [ncx, this.#parseNcxToc], [legacyNav, this.#parseNavToc]]) {
+            for (const item of entries) {
+                try {
+                    const toc = await parser.call(this, zip, item.href, opfPath);
+                    if (toc.length) return toc;
+                } catch (error) {
+                    rethrowEpubControlError(error);
+                    this.#logger.log("Ignoring unusable EPUB navigation candidate:", item.href, error);
+                }
             }
         }
-
-        // Fallback to EPUB2 NCX
-        const ncxEntry = Object.values(manifest).find((item) => item.mediaType === "application/x-dtbncx+xml");
-        if (ncxEntry) {
-            try {
-                return await this.#parseNcxToc(zip, ncxEntry.href, opfPath);
-            } catch (e) {
-                rethrowEpubControlError(e);
-                this.#logger.log("NCX parse failed:", e);
-            }
-        }
-
         return [];
     }
 
@@ -441,7 +431,7 @@ export class EpubConverter {
         const navFile = zip.file(navPath);
         if (!navFile) return [];
 
-        const html = await navFile.async("text");
+        const html = await navFile.async("xml");
         const doc = new DOMParser().parseFromString(html, "application/xhtml+xml");
         zip.checkDocument(doc);
 
@@ -450,13 +440,13 @@ export class EpubConverter {
         let navEl;
         for (const nav of doc.querySelectorAll("nav")) {
             const type = nav.getAttribute("epub:type") || nav.getAttribute("type");
-            if (type === "toc") {
+            if (type?.split(/\s+/).includes("toc")) {
                 navEl = nav;
                 break;
             }
         }
         if (!navEl) {
-            navEl = doc.querySelector("nav");
+            navEl = Array.from(doc.querySelectorAll("nav")).find(nav => !nav.getAttribute("epub:type") && !nav.getAttribute("type"));
         }
         if (!navEl) return [];
 
@@ -496,7 +486,7 @@ export class EpubConverter {
         const ncxFile = zip.file(ncxPath);
         if (!ncxFile) return [];
 
-        const xml = await ncxFile.async("text");
+        const xml = await ncxFile.async("xml");
         const doc = new DOMParser().parseFromString(xml, "application/xml");
         zip.checkDocument(doc);
 
@@ -872,7 +862,7 @@ export class EpubConverter {
             fileToLine[effectivePath] = lineNumber;
 
             checkEpubAbort(signal);
-            const xhtml = await file.async("text", undefined, signal);
+            const xhtml = await file.async("xml", undefined, signal);
             checkEpubAbort(signal);
             const doc = this.#parseXhtml(xhtml);
             checkEpubDocument(doc, limits, signal);
@@ -1146,6 +1136,10 @@ export class EpubConverter {
                         content,
                         charCount: splitHeading ? beforeHeading.length : textContent.length,
                         ...(illustration ? { className: "epub-image-block" } : {}),
+                        ...(this.#legacyRunElements.get(node)?.length && {
+                            legacySignatures: [...new Set(this.#legacyRunElements.get(node).map(el =>
+                                sourceSignature(this.#extractInlineHtml(el, imageRegistry).replace(/<[^>]*>/g, ""))))],
+                        }),
                         lineNumber,
                         elementType: "p",
                         source: "epub",
@@ -1240,6 +1234,8 @@ export class EpubConverter {
         return { elements, titles };
     }
 
+    static #legacyRunElements = new WeakMap();
+
     /**
      * Create a flat list of block-level elements from a container
      * Skips nested block elements to avoid double-counting
@@ -1248,10 +1244,31 @@ export class EpubConverter {
      */
     static #createBlockWalker(container) {
         const result = [];
-        const skipChildren = new Set();
-
-        for (const child of container.children) {
-            if (skipChildren.has(child)) continue;
+        let run = [];
+        const flush = () => {
+            if (!run.length) return;
+            if (run.some(node => node.nodeType === 1 || node.textContent?.trim())) {
+                const paragraph = container.ownerDocument.createElement("p");
+                container.insertBefore(paragraph, run[0]);
+                for (const node of run) paragraph.appendChild(node);
+                result.push(paragraph);
+                // v6 omitted surrounding text, emitting each inline child separately.
+                // Keep just locator signatures for those formerly bookmarkable blocks.
+                this.#legacyRunElements.set(paragraph, run.filter(node => node.nodeType === 1));
+            }
+            run = [];
+        };
+        for (const child of Array.from(container.childNodes)) {
+            if (child.nodeType !== 1 && child.nodeType !== 3 && child.nodeType !== 4) continue;
+            if (child.nodeType !== 1 || INLINE_TAGS.has(child.localName?.toLowerCase()) ||
+                ["code","abbr","cite","q","kbd","s","del","ins","time","var","samp","bdi","bdo","wbr"].includes(child.localName?.toLowerCase())) {
+                // Do not fold semantic footnotes into paragraph text.
+                if (child.nodeType !== 1 || !/\b(footnote|endnote)\b/.test(child.getAttribute("epub:type") || child.getAttribute("type") || "")) {
+                    run.push(child);
+                    continue;
+                }
+            }
+            flush();
 
             const tag = child.tagName?.toLowerCase();
 
@@ -1275,7 +1292,6 @@ export class EpubConverter {
                 for (const item of child.children) {
                     if (item.tagName?.toLowerCase() === "dt" || item.tagName?.toLowerCase() === "dd") {
                         result.push(item);
-                        skipChildren.add(item);
                     }
                 }
                 continue;
@@ -1306,6 +1322,7 @@ export class EpubConverter {
             result.push(child);
         }
 
+        flush();
         return result;
     }
 
@@ -1389,7 +1406,7 @@ export class EpubConverter {
         if (tag === "svg") return this.#renderSvgImage(node);
         let html = "";
         for (const child of node.childNodes) {
-            if (child.nodeType === Node.TEXT_NODE) html += this.#escapeHtml(child.textContent);
+            if (child.nodeType === Node.TEXT_NODE || child.nodeType === 4) html += this.#escapeHtml(child.textContent);
             else if (child.nodeType === Node.ELEMENT_NODE) html += this.#extractInlineElement(child, imageRegistry);
         }
         return html;

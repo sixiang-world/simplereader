@@ -243,9 +243,18 @@ export class FileHandler {
      * @returns {Promise<void>}
      */
     static async handleMultipleFiles(fileList, isFromLocal = true, isOnServer = false) {
-        const allFiles = Array.from(fileList);
+        let allFiles = Array.from(fileList);
         if (!allFiles.length) return;
         const bookshelfOnly = allFiles.length > 1 || isOnServer;
+        // Reject empty text before beginLoad aborts the book currently on screen.
+        const emptyFiles = allFiles.filter(file => file.size === 0 && (file.type === CONFIG.CONST_FILE.SUPPORTED_FILE_TYPE ||
+            ((!file.type || file.type === "application/octet-stream") && /\.(txt|log)$/i.test(file.name))));
+        if (emptyFiles.length) {
+            FileHandler.#notifyEmptyText(emptyFiles);
+            const empty = new Set(emptyFiles);
+            allFiles = allFiles.filter(file => !empty.has(file));
+            if (!allFiles.length) return;
+        }
         // A single EPUB should not tear down the current book while its ZIP or
         // first render can still fail. Manual intent still supersedes pending OS launches.
         const stageEpub = !bookshelfOnly && CONFIG.CONST_CONFIG.EPUB_ORIGINAL_LAYOUT &&
@@ -436,6 +445,14 @@ export class FileHandler {
         }
     }
 
+    static #notifyEmptyText(files) {
+        PopupManager.showNotification({
+            iconName: "WRONG_FILE_TYPE", iconColor: "error",
+            text: constructNotificationMessageFromArray(CONFIG.RUNTIME_VARS.STYLE.ui_notification_text_emptyFile,
+                files.map(file => file.name), { language: getCurrentDisplayLanguage(), maxItems: 3 }),
+        });
+    }
+
     /**
      * Handles a single selected file using complete-book processing
      * @param {FileList} fileList - List containing single file to process
@@ -537,6 +554,12 @@ export class FileHandler {
             hideLoadingScreen();
 
             return;
+        }
+
+        if (fileList[0].size === 0) {
+            FileHandler.#notifyEmptyText([fileList[0]]);
+            // A stale zero-byte shelf entry is not a successful open.
+            throw new Error("Empty text file");
         }
 
         try {
@@ -1325,7 +1348,7 @@ export class FileHandler {
     static async #isLikelyText(file) {
         try {
             const sample = new Uint8Array(await file.slice(0, 1024).arrayBuffer());
-            if (sample.length === 0) return true; // empty file ≈ empty text
+            if (sample.length === 0) return false;
             let nulls = 0;
             let nonText = 0;
             for (let i = 0; i < sample.length; i++) {

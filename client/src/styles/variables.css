@@ -552,6 +552,9 @@
     --ui_notification_text_wrongFileType: "";
     --ui_notification_text_wrongFileType_zh: 无效的文件;
     --ui_notification_text_wrongFileType_en: Invalid file;
+    --ui_notification_text_emptyFile: "";
+    --ui_notification_text_emptyFile_zh: 文件为空;
+    --ui_notification_text_emptyFile_en: File is empty;
     --ui_notification_text_fileSizeLimit: "";
     --ui_notification_text_fileSizeLimit_zh: 文件大小超过限制;
     --ui_notification_text_fileSizeLimit_en: File size exceeds limit;
@@ -1026,6 +1029,7 @@
     --ui_removeAllBooks_success_text: var(--ui_removeAllBooks_success_text_zh);
     --ui_notification_text_andMore: var(--ui_notification_text_andMore_zh);
     --ui_notification_text_wrongFileType: var(--ui_notification_text_wrongFileType_zh);
+    --ui_notification_text_emptyFile: var(--ui_notification_text_emptyFile_zh);
     --ui_notification_text_fileSizeLimit: var(--ui_notification_text_fileSizeLimit_zh);
     --ui_notification_text_epubTooLarge: var(--ui_notification_text_epubTooLarge_zh);
     --ui_notification_text_epubInvalid: var(--ui_notification_text_epubInvalid_zh);
@@ -1271,6 +1275,7 @@
     --ui_removeAllBooks_success_text: var(--ui_removeAllBooks_success_text_en);
     --ui_notification_text_andMore: var(--ui_notification_text_andMore_en);
     --ui_notification_text_wrongFileType: var(--ui_notification_text_wrongFileType_en);
+    --ui_notification_text_emptyFile: var(--ui_notification_text_emptyFile_en);
     --ui_notification_text_fileSizeLimit: var(--ui_notification_text_fileSizeLimit_en);
     --ui_notification_text_epubTooLarge: var(--ui_notification_text_epubTooLarge_en);
     --ui_notification_text_epubInvalid: var(--ui_notification_text_epubInvalid_en);

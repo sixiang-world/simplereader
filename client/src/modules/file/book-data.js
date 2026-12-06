@@ -1,6 +1,15 @@
 // @ts-check
 export const BOOK_CACHE_VERSION = 3;
 export const TXT_POSITION_CACHE_VERSION = 1;
+export const TXT_ENCODING_SAMPLE_VERSION = 2;
+
+/** Only a cached ASCII-prefix guess could have hidden a different encoding. @param {Record<string, any>} book @param {number} sampleSize */
+export function needsTxtEncodingProbe(book, sampleSize) {
+    return !book.is_epub && book.txt_encoding_sample_version !== TXT_ENCODING_SAMPLE_VERSION &&
+        (book.data?.size ?? book.data?.byteLength ?? 0) > sampleSize &&
+        (!book.encoding || /^(?:utf-?8|ascii)$/i.test(book.encoding)) &&
+        !(book.is_eastern_lan ?? book.isEastern);
+}
 
 /** Disk names are retained for compatibility with existing IndexedDB books. */
 const fields = {
@@ -20,7 +29,7 @@ const fields = {
 /** @param {Record<string, any>} state @param {Record<string, any>} extra */
 export function snapshotProcessedBook(state, extra = {}) {
     return { name: state.BOOK_ID || state.FILENAME, displayName: state.FILENAME, processed: true, book_contract_version: BOOK_CACHE_VERSION,
-        ...(!state.IS_EPUB && { txt_position_version: TXT_POSITION_CACHE_VERSION,
+        ...(!state.IS_EPUB && { txt_position_version: TXT_POSITION_CACHE_VERSION, txt_encoding_sample_version: TXT_ENCODING_SAMPLE_VERSION,
             txt_position_has_source: state.FILE_CONTENT_CHUNKS?.some(chunk => chunk?.sourcePosition?.kind === "txt") ?? false }),
         is_eastern_lan: state.IS_EASTERN_LAN, encoding: state.ENCODING,
         bookAndAuthor: state.BOOK_AND_AUTHOR, title_page_line_number_offset: state.TITLE_PAGE_LINE_NUMBER_OFFSET,

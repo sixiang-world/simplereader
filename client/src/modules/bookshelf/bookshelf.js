@@ -30,7 +30,7 @@ import * as CONFIG from "../../config/index.js";
 import { ICONS } from "../../config/icons.js";
 import { cbReg } from "../../../../shared/core/callback/callback-registry.js";
 import { Logger } from "../../../../shared/utils/logger.js";
-import { BOOK_CACHE_VERSION, hasTxtPositionCache, isProcessedBookComplete } from "../file/book-data.js";
+import { BOOK_CACHE_VERSION, hasTxtPositionCache, needsTxtEncodingProbe, isProcessedBookComplete } from "../file/book-data.js";
 import { TextProcessor } from "../text/text-processor.js";
 import { FileHandler } from "../file/file-handler.js";
 import { PopupManager } from "../../components/popup-manager.js";
@@ -154,6 +154,7 @@ export const bookshelf = {
                         !isProcessedBookComplete(fetchedBook) ||
                         fetchedBook.book_contract_version !== BOOK_CACHE_VERSION ||
                         (!fetchedBook.is_epub && !hasTxtPositionCache(fetchedBook)) ||
+                        needsTxtEncodingProbe(fetchedBook, CONFIG.CONST_FILE.LOOKUP_SAMPLE_SMALL) ||
                         book_epubConverterStale ||
                         CONFIG.RUNTIME_CONFIG.ALWAYS_PROCESS ||
                         book_pageBreakOnTitle !== CONFIG.RUNTIME_CONFIG.PAGE_BREAK_ON_TITLE ||
@@ -207,8 +208,9 @@ export const bookshelf = {
                 return;
             }
 
-            const isEastern = fetchedBook.isEastern ?? null;
-            const encoding = fetchedBook.encoding ?? null;
+            const probe = needsTxtEncodingProbe(fetchedBook, CONFIG.CONST_FILE.LOOKUP_SAMPLE_SMALL);
+            const isEastern = probe ? null : fetchedBook.is_eastern_lan ?? fetchedBook.isEastern ?? null;
+            const encoding = probe ? null : fetchedBook.encoding ?? null;
             await FileHandler.handleSelectedFile([book], isEastern, encoding, forceRefresh, signal);
         } catch (error) {
             signal?.throwIfAborted();

@@ -37,6 +37,15 @@ export function epubLimits(overrides = {}) {
     return limits;
 }
 
+/** XML byte order applies to publication XML, never to unrelated ZIP payloads. */
+export function decodeEpubXml(bytes) {
+    const [a, b] = bytes;
+    const xmlLead = byte => [9, 10, 13, 32, 60].includes(byte);
+    const be = (a === 0xfe && b === 0xff) || (a === 0 && xmlLead(b));
+    const le = (a === 0xff && b === 0xfe) || (b === 0 && xmlLead(a));
+    return new TextDecoder(be ? "utf-16be" : le ? "utf-16le" : "utf-8").decode(bytes);
+}
+
 /** Small read-only ZIP adapter that caps every stream before accumulating it. */
 export function guardedEpubArchive(zip, limits, signal) {
     if (Object.keys(zip.files).length > limits.maxEntries) throw epubLimit("too many ZIP entries");
@@ -95,6 +104,7 @@ export function guardedEpubArchive(zip, limits, signal) {
                     });
                     checkEpubAbort(readSignal);
                     if (type === "bytes") return bytes;
+                    if (type === "xml") return decodeEpubXml(bytes);
                     if (type === "text") return new TextDecoder().decode(bytes);
                     if (type === "base64") {
                         const parts = [];

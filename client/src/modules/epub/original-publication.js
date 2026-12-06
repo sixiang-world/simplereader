@@ -1,7 +1,7 @@
 /** Original EPUB rendition metadata. Re-read the OPF: the text converter's chapter list
  * deliberately excludes some foreign/image spine items and flattens itemref properties. */
 import { resolveEpubHref } from '../../../../shared/core/file/epub-path.js';
-import { checkEpubAbort } from '../../../../shared/core/file/epub-budget.js';
+import { checkEpubAbort, decodeEpubXml } from '../../../../shared/core/file/epub-budget.js';
 
 const cache = new WeakMap();
 const formats = new Set(['application/xhtml+xml', 'text/html', 'image/svg+xml', 'image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/avif']);
@@ -12,12 +12,6 @@ const tokens = el => (el?.getAttribute('properties') ?? '').trim().split(/\s+/).
 const attr = (node, name) => node?.getAttribute(name) || '';
 const font = type => /^(font\/|application\/(?:x-font-|font-|vnd\.ms-(?:opentype|fontobject)))/i.test(type);
 
-// UTF-16 with or without BOM is legal for XML content. ZIP paths and ordinary CSS are not recoded.
-function decodeXml(bytes) {
-    const be = (bytes[0] === 0xfe && bytes[1] === 0xff) || (bytes[0] === 0 && bytes[1] === 60);
-    const le = (bytes[0] === 0xff && bytes[1] === 0xfe) || (bytes[0] === 60 && bytes[1] === 0);
-    return new TextDecoder(be ? 'utf-16be' : le ? 'utf-16le' : 'utf-8').decode(bytes);
-}
 function parse(xml, zip) {
     const doc = new DOMParser().parseFromString(xml, 'application/xml');
     zip.checkDocument(doc);
@@ -32,7 +26,7 @@ async function fontKeys(pkg, identifier, opf, signal) {
     const info = pkg.zip.file('META-INF/encryption.xml');
     const keys = new Map();
     if (!info) return keys;
-    const doc = parse(decodeXml(await info.async('bytes', undefined, signal)), pkg.zip);
+    const doc = parse(decodeEpubXml(await info.async('bytes', undefined, signal)), pkg.zip);
     const byName = (n, name) => n.getElementsByTagNameNS('*', name);
     let hash, uuidKey;
     for (const entry of byName(doc, 'EncryptedData')) {
@@ -63,7 +57,7 @@ export async function openOriginalPublication(pkg, { signal } = {}) {
     if (cache.has(pkg)) return cache.get(pkg);
     const opf = pkg.zip.file(pkg.opfPath);
     if (!opf) throw new Error('EPUB package not found');
-    const doc = parse(decodeXml(await opf.async('bytes', undefined, signal)), pkg.zip);
+    const doc = parse(decodeEpubXml(await opf.async('bytes', undefined, signal)), pkg.zip);
     const root = doc.documentElement;
     const metadata = children(root, 'metadata')[0];
     const meta = new Map(children(metadata, 'meta').filter(el => !el.hasAttribute('refines')).map(el => [attr(el, 'property'), el.textContent.trim()]));
@@ -132,7 +126,7 @@ export async function openOriginalPublication(pkg, { signal } = {}) {
                 const source = `<html xmlns="http://www.w3.org/1999/xhtml"><head><style>html,body{margin:0}img{display:block;max-width:100%;height:auto;margin:auto}</style></head><body><img src="${basename}" alt=""/></body></html>`;
                 return { source, href: item.path, mediaType: 'application/xhtml+xml' };
             }
-            const source = decodeXml(await pkg.zip.file(item.path).async('bytes', undefined, readSignal));
+            const source = decodeEpubXml(await pkg.zip.file(item.path).async('bytes', undefined, readSignal));
             checkEpubAbort(readSignal);
             return { source, href: item.path, mediaType: item.mediaType };
         },

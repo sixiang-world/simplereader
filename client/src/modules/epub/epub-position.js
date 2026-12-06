@@ -26,7 +26,7 @@ export function resolveEpubPosition(chunks, saved) {
     if (match >= 0) return match;
     const signatures = chunks.flatMap((chunk, index) => {
         const p = chunk?.sourcePosition;
-        return sameChapter(p, saved) && p.signature === saved.signature ? [index] : [];
+        return sameChapter(p, saved) && (p.signature === saved.signature || chunk.legacySignatures?.includes(saved.signature)) ? [index] : [];
     });
     return signatures.length === 1 ? signatures[0] : null;
 }

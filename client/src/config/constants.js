@@ -118,7 +118,8 @@ export const CONST_FILE = Object.freeze({
     // v1 -> v2: images now inlined as data: URLs in htmlLines (EPUB image
     // rendering, Phase 1). Old cached conversions lack images and must be
     // re-converted.
-    EPUB_CONVERTER_VERSION: 6,
+    // v7: mixed inline prose, declared/fallback TOC and XML byte order.
+    EPUB_CONVERTER_VERSION: 7,
     SUPPORTED_FILE_EXT,
     EXT_REGEX: FILE_EXTENSION_REGEX,
     SUPPORTED_FILE_TYPE: "text/plain",
