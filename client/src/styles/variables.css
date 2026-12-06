@@ -604,8 +604,8 @@
     --ui_notification_text_epubTooLarge_zh: EPUB 文件过大（最大 50MB）;
     --ui_notification_text_epubTooLarge_en: EPUB file is too large (max 50MB);
     --ui_notification_text_epubInvalid: "";
-    --ui_notification_text_epubInvalid_zh: 无效的 EPUB 文件（不是有效的 zip，可能已损坏或被误改名）;
-    --ui_notification_text_epubInvalid_en: Invalid EPUB file (not a valid zip; may be corrupted or misnamed);
+    --ui_notification_text_epubInvalid_zh: 无法读取 EPUB 文件（可能已损坏或只是文件名被改成了 .epub）;
+    --ui_notification_text_epubInvalid_en: Cannot read this EPUB file (it may be damaged or misnamed);
     --ui_notification_text_epubMissingSpine: "";
     --ui_notification_text_epubMissingSpine_zh: EPUB 部分章节文件缺失，已跳过;
     --ui_notification_text_epubMissingSpine_en: Some EPUB chapter files are missing and were skipped;

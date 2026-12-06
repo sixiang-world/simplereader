@@ -109,8 +109,8 @@ export class FileHandler {
     }
 
     /**
-     * A system launch can arrive while an unrelated book is open. Parse and
-     * prepare with a separate signal; promote it only once it can be shown.
+     * A picker, drop or system launch can arrive while another book is open.
+     * Prepare with a separate signal and promote only once it can be shown.
      */
     static async openLaunchedEpub(file) {
         const controller = new AbortController();
@@ -126,25 +126,37 @@ export class FileHandler {
             controller.signal.throwIfAborted();
         };
         try {
-            return await this.openEpubFile(file, controller.signal, activate);
+            const pkg = await this.#openReadableEpubPackage(file, controller.signal);
+            return await this.openEpubFile(file, controller.signal, activate, pkg);
         } finally {
             if (this.#pendingLaunch === controller) this.#pendingLaunch = null;
             if (this.#loadController !== controller) controller.abort();
         }
     }
 
+    static async #openReadableEpubPackage(file, signal) {
+        try {
+            const pkg = await EpubConverter.openPackage(file, { signal, archive: openEpubArchive });
+            if (pkg.chapters.some(chapter => pkg.zip.file(chapter.path))) return pkg;
+
+            // An image-only fixed-layout book may have no chapters in the
+            // reflow converter. Import support must not depend on today's
+            // reading-layout preference.
+            const { openOriginalPublication } = await import("../epub/original-publication.js");
+            const publication = await openOriginalPublication(pkg, { signal });
+            if (publication.spine.some(chapter => pkg.zip.file(chapter.path))) return pkg;
+            throw new Error("EPUB has no supported spine documents in the archive");
+        } catch (error) {
+            if (signal.aborted) throw signal.reason;
+            throw Object.assign(new Error("EPUB package could not be read", { cause: error }), { code: "EPUB_INVALID_PACKAGE" });
+        }
+    }
+
     /** For multiple files only probe the package; save originals unchanged. */
     static async checkLaunchedEpub(file) {
         const controller = new AbortController();
-        const { signal } = controller;
         try {
-            const epub = await EpubConverter.openPackage(file, { signal, archive: openEpubArchive });
-            const chapters = CONFIG.CONST_CONFIG.EPUB_ORIGINAL_LAYOUT
-                ? (await (await import("../epub/original-renderer.js")).openOriginalPublication(epub, {signal})).spine
-                : epub.chapters;
-            if (!chapters.some(chapter => epub.zip.file(chapter.path))) {
-                throw new Error("EPUB has no readable chapters");
-            }
+            await this.#openReadableEpubPackage(file, controller.signal);
         } finally {
             controller.abort();
         }
@@ -257,7 +269,7 @@ export class FileHandler {
         }
         // A single EPUB should not tear down the current book while its ZIP or
         // first render can still fail. Manual intent still supersedes pending OS launches.
-        const stageEpub = !bookshelfOnly && CONFIG.CONST_CONFIG.EPUB_ORIGINAL_LAYOUT &&
+        const stageEpub = !bookshelfOnly &&
             allFiles[0].name.toLowerCase().endsWith(CONFIG.CONST_FILE.SUPPORTED_EPUB_EXT);
         if (stageEpub) { this.#manualLoadGeneration++; this.#pendingLaunch?.abort(); }
         const generation = this.#manualLoadGeneration;
@@ -286,23 +298,27 @@ export class FileHandler {
 
         if (stageEpub && generation !== this.#manualLoadGeneration) return;
         if (!bookshelfOnly && epubFiles.length) {
-            if (stageEpub) {
-                try { await this.openLaunchedEpub(epubFiles[0]); }
-                catch (error) { if (error?.name !== "AbortError") this.#reportPublicationError(error); }
-            } else await FileHandler.openEpubFile(epubFiles[0], signal);
+            const [file] = epubFiles;
+            if (file.size > CONFIG.CONST_FILE.MAX_EPUB_FILE_SIZE) {
+                this.#notifyEpubFiles(CONFIG.RUNTIME_VARS.STYLE.ui_notification_text_epubTooLarge, [file.name]);
+                return;
+            }
+            try {
+                await this.openLaunchedEpub(file);
+            } catch (error) {
+                if (error?.name === "AbortError") return;
+                if (error?.code === "EPUB_INVALID_PACKAGE" || !CONFIG.CONST_CONFIG.EPUB_ORIGINAL_LAYOUT) {
+                    this.#notifyEpubFiles(CONFIG.RUNTIME_VARS.STYLE.ui_notification_text_epubInvalid, [file.name]);
+                } else {
+                    this.#reportPublicationError(error);
+                }
+            }
             return;
         }
 
         if (stageEpub && txtFiles.length) signal = FileHandler.beginLoad();
-        if (invalidEpubs.length) {
-            PopupManager.showNotification({
-                iconName: "WRONG_FILE_TYPE", iconColor: "error",
-                text: constructNotificationMessageFromArray(
-                    CONFIG.RUNTIME_VARS.STYLE.ui_notification_text_epubInvalid,
-                    invalidEpubs,
-                    { language: getCurrentDisplayLanguage(), maxItems: 3 }
-                ),
-            });
+        if (!bookshelfOnly && invalidEpubs.length) {
+            this.#notifyEpubFiles(CONFIG.RUNTIME_VARS.STYLE.ui_notification_text_epubInvalid, invalidEpubs);
         }
 
         const fontValidationResults = await Promise.all(otherFiles.map(file => validateFontFile(file)));
@@ -408,8 +424,16 @@ export class FileHandler {
         const books = txtFiles.map(file => ({ file, isEpub: false }));
         const oversized = [];
         for (const file of epubFiles) {
-            if (file.size > CONFIG.CONST_FILE.MAX_EPUB_FILE_SIZE) oversized.push(file.name);
-            else books.push({ file, isEpub: true });
+            if (file.size > CONFIG.CONST_FILE.MAX_EPUB_FILE_SIZE) {
+                oversized.push(file.name);
+                continue;
+            }
+            try {
+                await this.checkLaunchedEpub(file);
+                books.push({ file, isEpub: true });
+            } catch {
+                invalidEpubs.push(file.name);
+            }
         }
 
         const notification = (label, names) => constructNotificationMessageFromArray(label, names, {
@@ -417,12 +441,8 @@ export class FileHandler {
             maxItems: 3,
             messageSuffix: CONFIG.RUNTIME_VARS.STYLE.ui_notification_text_andMore,
         });
-        if (oversized.length) {
-            PopupManager.showNotification({
-                iconName: "WRONG_FILE_TYPE", iconColor: "error",
-                text: notification(CONFIG.RUNTIME_VARS.STYLE.ui_notification_text_epubTooLarge, oversized),
-            });
-        }
+        if (oversized.length) this.#notifyEpubFiles(CONFIG.RUNTIME_VARS.STYLE.ui_notification_text_epubTooLarge, oversized);
+        if (invalidEpubs.length) this.#notifyEpubFiles(CONFIG.RUNTIME_VARS.STYLE.ui_notification_text_epubInvalid, invalidEpubs);
         if (!books.length) return;
 
         const { added = [], failed = [], unavailable = true } = await cbReg.go("importBooksToShelf", {
@@ -445,6 +465,16 @@ export class FileHandler {
                 text: messages.join("\n"),
             });
         }
+    }
+
+    static #notifyEpubFiles(label, names) {
+        PopupManager.showNotification({
+            iconName: "WRONG_FILE_TYPE", iconColor: "error",
+            text: constructNotificationMessageFromArray(label, names, {
+                language: getCurrentDisplayLanguage(), maxItems: 3,
+                messageSuffix: CONFIG.RUNTIME_VARS.STYLE.ui_notification_text_andMore,
+            }),
+        });
     }
 
     static #notifyEmptyText(files) {
@@ -768,13 +798,13 @@ export class FileHandler {
      * @param {File} file - The EPUB file
      * @returns {Promise<void>}
      */
-    static async openEpubFile(file, signal = FileHandler.beginLoad(), activate = null) {
+    static async openEpubFile(file, signal = FileHandler.beginLoad(), activate = null, preparedPackage = null) {
         // Sample once for this open. Toggling settings must not replace a book
         // that's already being read or interrupt an in-flight chapter.
         if (import.meta.env && CONFIG.CONST_CONFIG.EPUB_ORIGINAL_LAYOUT) {
             try {
                 const {openPublicationSession} = await import("../reader/publication-session.js");
-                const pkg = await EpubConverter.openPackage(file, {signal, archive:openEpubArchive});
+                const pkg = preparedPackage ?? await EpubConverter.openPackage(file, { signal, archive: openEpubArchive });
                 const getBookId = () => CONFIG.CONST_CONFIG.ANONYMOUS_MODE || !CONFIG.RUNTIME_CONFIG.ENABLE_BOOKSHELF ? "" : allocateBookId(file);
                 let id = "";
                 const bookName = pkg.metadata.title || removeFileExtension(file.name);
@@ -813,7 +843,7 @@ export class FileHandler {
         }
         if (!import.meta.env || !CONFIG.CONST_CONFIG.EPUB_CHAPTER_MODE) {
             try {
-                await this.handleEpubFile(file, signal, activate);
+                await this.handleEpubFile(file, signal, activate, preparedPackage);
                 return true;
             } catch (error) {
                 signal.throwIfAborted();
@@ -835,7 +865,7 @@ export class FileHandler {
         let displayStarted = !activate;
         if (displayStarted) beginDisplay();
         try {
-            const epub = await EpubConverter.openPackage(file, { signal, archive: openEpubArchive });
+            const epub = preparedPackage ?? await EpubConverter.openPackage(file, { signal, archive: openEpubArchive });
             signal.throwIfAborted();
             if (!epub.chapters.length) throw new Error("EPUB has no readable chapters");
             const bookName = epub.metadata.title || removeFileExtension(file.name);
@@ -1072,7 +1102,7 @@ export class FileHandler {
         }
     }
 
-    static async handleEpubFile(file, signal = FileHandler.beginLoad(), activate = null) {
+    static async handleEpubFile(file, signal = FileHandler.beginLoad(), activate = null, preparedPackage = null) {
         signal.throwIfAborted();
         let displayStarted = false;
         const metrics = {
@@ -1132,7 +1162,7 @@ export class FileHandler {
             };
             if (!activate) beginDisplay();
 
-            const epub = await EpubConverter.openPackage(file, { signal });
+            const epub = preparedPackage ?? await EpubConverter.openPackage(file, { signal });
             const convertResult = await EpubConverter.convert(file, (step) => {
                 if (displayStarted && step !== "complete") setEpubLoadingText(true);
             }, { signal, package: epub });
@@ -1288,7 +1318,7 @@ export class FileHandler {
                 PopupManager.showNotification({
                     iconName: isZipError ? "WRONG_FILE_TYPE" : "ERROR",
                     text: isZipError
-                        ? (CONFIG.RUNTIME_VARS.STYLE.ui_notification_text_epubInvalid || "Invalid EPUB file (not a valid zip)")
+                        ? (CONFIG.RUNTIME_VARS.STYLE.ui_notification_text_epubInvalid || "Invalid or unreadable EPUB file")
                         : "Failed to open EPUB file. The file may be corrupted or DRM-protected.",
                     iconColor: "error",
                 });

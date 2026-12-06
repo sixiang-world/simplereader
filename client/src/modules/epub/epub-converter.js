@@ -273,6 +273,9 @@ export class EpubConverter {
         const doc = new DOMParser().parseFromString(xml, "application/xml");
         zip.checkDocument(doc);
         // Use getElementsByTagNameNS to handle default namespace
+        if (doc.documentElement?.localName !== "container" || doc.getElementsByTagName("parsererror").length) {
+            throw new Error("Invalid EPUB: malformed container.xml");
+        }
         const rootfile = doc.getElementsByTagNameNS("*", "rootfile")[0];
         if (!rootfile) throw new Error("Invalid EPUB: no rootfile in container.xml");
 
