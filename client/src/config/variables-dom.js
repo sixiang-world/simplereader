@@ -116,7 +116,6 @@ export const RUNTIME_VARS = {
  * @property {HTMLElement} FOOTNOTE_CONTAINER - Footnote container (getter)
  * @property {HTMLElement} MAIN_BTN_WRAPPER - Main button wrapper (getter)
  * @property {HTMLElement} DARK_MODE_ACTUAL_BUTTON - Dark mode toggle button (getter)
- * @property {HTMLElement} DARK_MODE_TOGGLE - Dark mode toggle wrapper (getter)
  * @property {HTMLElement} SETTINGS_BUTTON - Settings button (getter)
  * @property {HTMLElement} SETTINGS_MENU - Settings menu (getter)
  * @property {HTMLElement} BOOKSHELF_BUTTON - Bookshelf button (getter)
@@ -200,9 +199,6 @@ export const DOM_ELEMENT = Object.freeze({
     },
     get DARK_MODE_ACTUAL_BUTTON() {
         return document.getElementById("darkmode-toggle-btn");
-    },
-    get DARK_MODE_TOGGLE() {
-        return document.getElementById("darkmode-toggle");
     },
     get SETTINGS_BUTTON() {
         return document.getElementById("setting-btn");

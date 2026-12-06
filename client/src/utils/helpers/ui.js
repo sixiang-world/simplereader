@@ -56,7 +56,7 @@ export function setUIMode(mode, silence = false) {
     // reapply URL and preset values over explicit edits made since navigation.
     cbReg.go("applySettings");
     document.documentElement.setAttribute("data-theme", theme);
-
+    CONFIG.DOM_ELEMENT.DARK_MODE_ACTUAL_BUTTON?.setAttribute("aria-checked", String(theme === "dark"));
 }
 
 /**
@@ -438,11 +438,7 @@ export function resetVars(preserveContentChild = null) {
  * @see setUIMode
  */
 export function initUIMode(silence = false) {
-    CONFIG.DOM_ELEMENT.DARK_MODE_TOGGLE.checked = !getUIMode(silence);
-    setUIMode(!CONFIG.DOM_ELEMENT.DARK_MODE_TOGGLE.checked, silence);
-    CONFIG.RUNTIME_VARS.STYLE.ui_Mode = !CONFIG.DOM_ELEMENT.DARK_MODE_TOGGLE.checked ? "light" : "dark";
-    // console.log(CONFIG.RUNTIME_VARS.STYLE.ui_Mode);
-    // CONFIG.DOM_ELEMENT.DROPZONE.dataset.title = CONFIG.RUNTIME_VARS.STYLE.ui_tooltip_dropZone;
+    setUIMode(getUIMode(silence), silence);
     CONFIG.DOM_ELEMENT.DARK_MODE_ACTUAL_BUTTON.dataset.title = CONFIG.RUNTIME_VARS.STYLE.ui_tooltip_modeToggle;
     setTimeout(function () {
         CONFIG.RUNTIME_VARS.STYLE.darkMode_animation = CONFIG.RUNTIME_VARS.STYLE.darkMode_default_animation;

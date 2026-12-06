@@ -117,7 +117,7 @@ await withBrowserTest(async ({ browser, productionURL }) => {
         await search.locator('.close-btn').tap();
         assert.equal(await page.evaluate(() => document.activeElement.id), 'reader-search-button');
 
-        await page.locator('#darkmode-toggle-btn label').tap();
+        await page.locator('#darkmode-toggle-btn').tap();
         await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
         await navButton.tap();
         await bookmarks.getByRole('button', { name: 'Bookmark this position' }).tap();

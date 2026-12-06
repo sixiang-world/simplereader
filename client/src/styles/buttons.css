@@ -1,26 +1,19 @@
 @charset "UTF-8";
-#darkmode-toggle {
-    display: none;
-}
-
-#darkmode-toggle-btn label {
-    width: 2rem;
-    height: 2rem;
-    border-radius: 8px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    overflow: hidden;
-    cursor: pointer;
-    transition: var(--darkMode_animation);
-}
-
 #darkmode-toggle-btn {
     visibility: hidden;
+    border: 0;
+    padding: 0;
+    background: transparent;
 }
 
-#darkmode-toggle-btn label:focus-visible {
-    outline: none;
+#darkmode-toggle-btn:hover {
+    background: var(--btnHoverColor);
+}
+
+#darkmode-toggle-btn:focus-visible {
+    background: var(--mainColor_active);
+    outline: 2px solid var(--mainColor_active);
+    outline-offset: 2px;
 }
 
 .btn-icon {
@@ -63,30 +56,23 @@ svg.icon {
     overflow-y: unset;
 }
 
-#darkmode-toggle:checked ~ #darkmode-toggle-btn {
-    transition: var(--darkMode_animation);
-}
-
-#darkmode-toggle:checked ~ #darkmode-toggle-btn label .icons {
+#darkmode-toggle-btn[aria-checked="true"] .icons {
     -webkit-transform: translateX(calc(-1 * var(--ui_btnSize)));
     transform: translateX(calc(-1 * var(--ui_btnSize)));
 }
 
-#darkmode-toggle:hover ~ #darkmode-toggle-btn label .icons .tofill,
 .btn-icon:hover:not(:focus) svg .tofill {
     fill: var(--mainColor_inactive);
     stroke: var(--mainColor_inactive);
     opacity: 1;
 }
 
-#darkmode-toggle:hover ~ #darkmode-toggle-btn label .icons .tofill-inverse,
 .btn-icon:hover:not(:focus) svg .tofill-inverse {
     /* fill: var(--bgColor); */
     stroke: var(--bgColor);
     opacity: 1;
 }
 
-#darkmode-toggle:hover ~ #darkmode-toggle-btn label .icons,
 .btn-icon:hover:not(:focus) svg {
     --icon-fill: var(--mainColor_inactive);
     --icon-stroke: var(--mainColor_inactive);
@@ -118,7 +104,6 @@ svg.icon {
     --icon-stroke: var(--mainColor_active);
 }
 
-#darkmode-toggle:hover ~ #darkmode-toggle-btn label,
 .btn-icon:hover:not(:focus) {
     /* light mode */
     background: var(--btnHoverColor);

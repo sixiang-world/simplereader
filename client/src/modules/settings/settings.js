@@ -652,6 +652,7 @@ const settings = {
 
         if (isVariableDefined(elements.darkModeButton)) {
             elements.darkModeButton.dataset.title = CONFIG.RUNTIME_VARS.STYLE.ui_tooltip_modeToggle;
+            elements.darkModeButton.setAttribute("aria-label", lang === "zh" ? "深色模式" : "Dark mode");
         }
         if (isVariableDefined(elements.bookshelfButton)) {
             elements.bookshelfButton.dataset.title = CONFIG.RUNTIME_VARS.STYLE.ui_tooltip_goToBookshelf;

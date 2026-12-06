@@ -597,12 +597,11 @@ function displayDarkModeToggleButton() {
  * Set up dark mode toggle listener
  */
 function setupDarkModeToggleListener() {
-    const darkModeToggle = CONFIG.DOM_ELEMENT.DARK_MODE_TOGGLE;
-    if (isVariableDefined(darkModeToggle)) {
-        darkModeToggle.addEventListener("change", (e) => {
-            setUIMode(!e.target.checked);
-        });
-    }
+    const button = CONFIG.DOM_ELEMENT.DARK_MODE_ACTUAL_BUTTON;
+    button?.addEventListener("click", () => {
+        // A native button handles pointer, Space and Enter through the same activation.
+        setUIMode(button.getAttribute("aria-checked") === "true");
+    });
 }
 
 /**

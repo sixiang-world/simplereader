@@ -763,7 +763,6 @@ export class SettingsMenu {
         copyBtn.className = "share-url-copy-btn";
         copyBtn.id = "config-share-url-copy-btn";
         copyBtn.dataset.isCopied = "false";
-        refreshShareButtonLabels(copyBtn, CONFIG.RUNTIME_VARS.STYLE.ui_LANG);
         inner.appendChild(copyBtn);
 
         const status = document.createElement("p");
@@ -771,6 +770,7 @@ export class SettingsMenu {
         status.setAttribute("role", "status");
         status.setAttribute("aria-live", "polite");
         wrapper.append(inner, status);
+        refreshShareButtonLabels(copyBtn, CONFIG.RUNTIME_VARS.STYLE.ui_LANG);
 
         let attempt = 0;
         let feedbackTimer = null;

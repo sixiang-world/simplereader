@@ -295,31 +295,29 @@
                 </svg>
             </button>
             <!-- Dark mode toggle -->
-            <input type="checkbox" id="darkmode-toggle" />
-            <div id="darkmode-toggle-btn" class="btn-icon hasTitle">
-                <label for="darkmode-toggle">
-                    <div class="icons">
-                        <svg
-                            version="1.1"
-                            class="icon sun"
-                            viewBox="0 0 24 24"
-                            style="fill: none"
-                            xmlns="http://www.w3.org/2000/svg"
-                        >
-                            <use href="#icon-sun" />
-                        </svg>
-                        <svg
-                            version="1.1"
-                            class="icon moon"
-                            viewBox="0 0 24 24"
-                            style="fill: none"
-                            xmlns="http://www.w3.org/2000/svg"
-                        >
-                            <use href="#icon-moon" />
-                        </svg>
-                    </div>
-                </label>
-            </div>
+            <button type="button" id="darkmode-toggle-btn" class="btn-icon hasTitle"
+                    role="switch" aria-label="深色模式" aria-checked="false" tabindex="0">
+                <span class="icons" aria-hidden="true">
+                    <svg
+                        version="1.1"
+                        class="icon sun"
+                        viewBox="0 0 24 24"
+                        style="fill: none"
+                        xmlns="http://www.w3.org/2000/svg"
+                    >
+                        <use href="#icon-sun" />
+                    </svg>
+                    <svg
+                        version="1.1"
+                        class="icon moon"
+                        viewBox="0 0 24 24"
+                        style="fill: none"
+                        xmlns="http://www.w3.org/2000/svg"
+                    >
+                        <use href="#icon-moon" />
+                    </svg>
+                </span>
+            </button>
 
             <!-- Settings button -->
             <!-- Bookshelf button -->

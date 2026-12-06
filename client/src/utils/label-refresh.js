@@ -19,7 +19,10 @@ export function refreshShareButtonLabels(btn, lang) {
     btn.dataset.copyFailedText = isZhNow
         ? "未能自动复制，请手动复制已选中的链接。"
         : "Couldn’t copy automatically. Copy the selected link manually.";
-    const status = btn.closest?.(".share-url-wrapper")?.querySelector(".share-url-copy-status");
+    const wrapper = btn.closest?.(".share-url-wrapper");
+    wrapper?.querySelector("#config-share-url")?.setAttribute("aria-label",
+        isZhNow ? "配置分享链接" : "Settings share link");
+    const status = wrapper?.querySelector(".share-url-copy-status");
     if (status?.textContent) status.textContent = btn.dataset.copyFailedText;
     // Only update visible textContent when the button is in its idle state.
     // If a "✓ Copied" countdown is in flight, let the pending setTimeout

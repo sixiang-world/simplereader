@@ -25,7 +25,7 @@ const close = async page => {
     await page.locator('#settings-menu').waitFor({ state: 'hidden' });
 };
 const toggleTheme = async (page, theme) => {
-    await page.locator('#darkmode-toggle-btn label').click();
+    await page.locator('#darkmode-toggle-btn').click();
     await page.waitForFunction(value => document.documentElement.dataset.theme === value, theme);
 };
 const land = async (page, url) => {
