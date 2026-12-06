@@ -1,3 +1,4 @@
+import { waitForHit } from './helpers/search-hit.mjs';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
@@ -140,7 +141,7 @@ try {
         const search = page.locator('#searchDlg');
         await search.locator('input[type=text]').fill('跨章关键词');
         await search.locator('.search-down').click();
-        await page.locator('#content mark').getByText('跨章关键词', { exact: true }).waitFor();
+        await waitForHit(page, '跨章关键词');
         await page.keyboard.press('Escape');
     }
     async function snapshot(page) {

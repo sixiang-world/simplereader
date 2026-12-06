@@ -1,3 +1,4 @@
+import { waitForHit } from './helpers/search-hit.mjs';
 import assert from 'node:assert/strict';
 import JSZip from 'jszip';
 import { withBrowserTest } from './helpers/browser.mjs';
@@ -112,7 +113,7 @@ await withBrowserTest(async ({ browser, productionURL }) => {
         await fits(search);
         await search.locator('input[type=text]').fill('needle');
         await search.locator('.search-down').tap();
-        await content.locator('mark').getByText('needle', { exact: true }).waitFor();
+        await waitForHit(page, 'needle');
         await search.locator('.close-btn').tap();
         assert.equal(await page.evaluate(() => document.activeElement.id), 'reader-search-button');
 

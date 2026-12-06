@@ -1,3 +1,4 @@
+import { waitForHit, hasTextHit } from './helpers/search-hit.mjs';
 import assert from 'node:assert/strict';
 import JSZip from 'jszip';
 import { withBrowserTest } from './helpers/browser.mjs';
@@ -66,7 +67,6 @@ await withBrowserTest(async ({ browser, productionURL, baseURL }) => {
     const input = dialog.locator('.search-txt');
     const regex = dialog.locator('.search-regex');
     const status = dialog.getByRole('status');
-    const mark = page.locator('#content mark[data-search-highlight]');
     const content = page.locator('#content');
     async function jump(letter) {
         if (!await page.locator('#reader-bookmarks').evaluate(el => el.open)) await page.locator('#reader-navigation').click();
@@ -115,22 +115,22 @@ await withBrowserTest(async ({ browser, productionURL, baseURL }) => {
         assert.ok((await readLog()).some(x => x.path === 'OPS/d.xhtml'));
 
         await query('a.b');
-        await mark.getByText('a.b', { exact: true }).waitFor();
+        await waitForHit(page, 'a.b');
         assert.equal(await content.getByText('Chapter C heading').isVisible(), true);
-        assert.equal(await mark.locator('..').textContent(), 'a.b');
+        assert.equal(await page.evaluate(() => [...CSS.highlights.get('easyreader-search-hit')][0].startContainer.parentElement.localName), 'em');
         assert.equal((await progress()).fragment, 'needle');
         assert.ok((await readLog()).some(x => x.path === 'OPS/c.png'));
         assert.ok(!(await readLog()).some(x => x.path === 'OPS/d.png'), 'only a landed chapter needs its images');
         await query('阅读测试');
-        await mark.getByText('阅读测试', { exact: true }).waitFor();
+        await waitForHit(page, '阅读测试');
         await query('Particular drawing caption');
         await content.locator('img[data-search-highlight-image][alt="Particular drawing caption"]').waitFor();
-        assert.equal(await mark.count(), 0);
+        assert.equal(await hasTextHit(page), false);
 
         await jump('A');
         await regex.check();
         await query('a.b');
-        await mark.getByText('axb', { exact: true }).waitFor();
+        await waitForHit(page, 'axb');
         assert.equal(await content.getByText('Chapter B heading').isVisible(), true);
         const beforeBad = await progress();
         await query('[');
@@ -141,7 +141,7 @@ await withBrowserTest(async ({ browser, productionURL, baseURL }) => {
         await jump('A');
         await query('Looping result');
         await content.getByText('Chapter A heading').waitFor();
-        await mark.first().waitFor();
+        await waitForHit(page);
         await dialog.locator('.search-down').click();
         await content.getByText('Chapter D heading').waitFor();
         await dialog.locator('.search-down').click();
@@ -168,7 +168,7 @@ await withBrowserTest(async ({ browser, productionURL, baseURL }) => {
         await expectCancelledAndRelease(pendingEsc);
         assert.deepEqual(await progress(), beforeEsc);
         assert.equal(await content.getByText('Chapter A heading').isVisible(), true);
-        assert.equal(await mark.count(), 0);
+        assert.equal(await hasTextHit(page), false);
 
         await park('OPS/c.png');
         await query('a.b');
@@ -178,7 +178,7 @@ await withBrowserTest(async ({ browser, productionURL, baseURL }) => {
         await status.getByText(/Search cancelled|已取消搜索/).waitFor();
         assert.equal((await progress()).path, 'OPS/b.xhtml');
         assert.equal(await content.getByText('Chapter C heading').count(), 0);
-        assert.equal(await mark.count(), 0);
+        assert.equal(await hasTextHit(page), false);
 
         await jump('A');
         await park('OPS/b.xhtml');
@@ -187,7 +187,7 @@ await withBrowserTest(async ({ browser, productionURL, baseURL }) => {
         await input.fill('Looping result');
         await expectCancelledAndRelease(pendingEdit);
         await dialog.locator('.search-down').click();
-        await mark.getByText('Looping result', { exact: true }).waitFor();
+        await waitForHit(page, 'Looping result');
         assert.equal(await content.getByText('Chapter A heading').isVisible(), true);
 
         await park('OPS/c.png');
@@ -213,9 +213,9 @@ await withBrowserTest(async ({ browser, productionURL, baseURL }) => {
         await txt.keyboard.press('f');
         await txt.locator('#searchDlg input[type=text]').fill('Cross-page needle');
         await txt.locator('#searchDlg .search-down').click();
-        await txt.locator('#content mark').getByText('Cross-page needle').waitFor();
+        await waitForHit(txt, 'Cross-page needle');
         await txt.keyboard.press('Escape');
-        assert.equal(await txt.locator('#content mark').count(), 0);
+        assert.equal(await hasTextHit(txt), false);
         console.log('Production TXT cross-page result still highlights and clears');
     } finally { await txt.close(); }
 
@@ -229,10 +229,10 @@ await withBrowserTest(async ({ browser, productionURL, baseURL }) => {
         await classic.keyboard.press('f');
         await classic.locator('#searchDlg input[type=text]').fill('literal after image');
         await classic.locator('#searchDlg .search-down').click();
-        await classic.locator('#content mark').getByText('literal after image').waitFor();
+        await waitForHit(classic, 'literal after image');
         await classic.locator('#searchDlg .close-btn').click();
         assert.equal(await classic.locator('#searchDlg').count(), 0);
-        assert.equal(await classic.locator('#content mark').count(), 0);
+        assert.equal(await hasTextHit(classic), false);
         console.log('The compatible whole-book EPUB path retains search and close controls');
     } finally { await classic.close(); }
 });

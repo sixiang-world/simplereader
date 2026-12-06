@@ -13,6 +13,7 @@ import { writeBookProgress } from "../../core/book-progress.js";
 import { refreshBookmarkControls } from "./bookmarks.js";
 import { reader } from "./reader.js";
 import { search } from "./search.js";
+import { paintSearchHit } from "./search-hit.js";
 
 const blockSelector =
     "p,li,h1,h2,h3,h4,h5,h6,td,th,figcaption,pre,dt,dd,blockquote,div,section,article,figure,body,svg";
@@ -195,7 +196,7 @@ export async function openPublicationSession(
                     ...position,
                     ...(locator.fragment ? { fragment: locator.fragment } : {}),
                     originalProgression: part,
-                    originalOffset: exact >= 0 ? 0 : offsetIn(chunk),
+                    originalOffset: exact >= 0 ? (current.pin?.line === exact ? current.pin.offset || 0 : 0) : offsetIn(chunk),
                 }),
             );
             writeBookProgress(id, "progress", formatted);
@@ -465,46 +466,21 @@ export async function openPublicationSession(
         seekLine(line) {
             return seek(current?.chunks[line]);
         },
-        highlight(line, ranges) {
-            const chunk = current?.chunks[line],
-                doc = current?.stage.document;
-            if (!chunk || !doc) return;
-            const win = doc.defaultView,
-                marks = [];
-            for (const [start, end] of ranges) {
-                let pos = 0;
-                const range = doc.createRange();
-                let started = false,
-                    ending = null;
-                for (const n of chunk.nodes) {
-                    const length =
-                        n.nodeType === Node.TEXT_NODE
-                            ? n.length
-                            : (n.getAttribute("alt") || "").length;
-                    if (n.nodeType === Node.TEXT_NODE && start < pos + length && end > pos) {
-                        if (!started) {
-                            range.setStart(n, Math.max(0, start - pos));
-                            started = true;
-                        }
-                        ending = [n, Math.min(length, end - pos)];
-                    }
-                    pos += length;
-                }
-                if (started && ending) {
-                    range.setEnd(...ending);
-                    marks.push(range);
-                } else if (chunk.nodes[0]?.nodeType === Node.ELEMENT_NODE) {
-                    range.selectNode(chunk.nodes[0]);
-                    marks.push(range);
-                }
+        highlight(line, offsets) {
+            const chunk = current?.chunks[line];
+            if (!chunk) return null;
+            const stage = current.stage;
+            // Clear a prior fragment without jumping back to the block start.
+            // Progress must describe the new viewport, not a long paragraph's head.
+            stage.goTo({ progression: stage.getPosition().progression });
+            current.pin = null;
+            const clear = paintSearchHit(stage.document, chunk.nodes, offsets);
+            if (clear) {
+                const position = stage.getPosition();
+                current.pin = { line, progress: position.progression, offset: offsetIn(chunk) };
+                bookProgress(position, true);
             }
-            // Native selection never injects spans into publisher CSS/DOM.
-            const selection = win.getSelection();
-            selection?.removeAllRanges();
-            if (marks[0]) selection?.addRange(marks[0]);
-        },
-        clearHighlight() {
-            current?.stage.document?.defaultView?.getSelection()?.removeAllRanges();
+            return clear;
         },
     };
     signal.throwIfAborted();

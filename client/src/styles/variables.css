@@ -465,6 +465,8 @@
     --ui_reader_search_regex_en: Regular expression;
     --ui_reader_search_running_zh: 搜索中…;
     --ui_reader_search_running_en: Searching…;
+    --ui_reader_search_passage_hit_zh: 本段匹配;
+    --ui_reader_search_passage_hit_en: Match in passage;
     --ui_reader_search_empty_zh: 没有匹配结果;
     --ui_reader_search_empty_en: No matches;
     --ui_reader_search_invalid_zh: 正则表达式无效;
@@ -989,6 +991,7 @@
     --ui_reader_search_down: var(--ui_reader_search_down_zh);
     --ui_reader_search_regex: var(--ui_reader_search_regex_zh);
     --ui_reader_search_running: var(--ui_reader_search_running_zh);
+    --ui_reader_search_passage_hit: var(--ui_reader_search_passage_hit_zh);
     --ui_reader_search_empty: var(--ui_reader_search_empty_zh);
     --ui_reader_search_invalid: var(--ui_reader_search_invalid_zh);
     --ui_reader_search_timeout: var(--ui_reader_search_timeout_zh);
@@ -1232,6 +1235,7 @@
     --ui_reader_search_down: var(--ui_reader_search_down_en);
     --ui_reader_search_regex: var(--ui_reader_search_regex_en);
     --ui_reader_search_running: var(--ui_reader_search_running_en);
+    --ui_reader_search_passage_hit: var(--ui_reader_search_passage_hit_en);
     --ui_reader_search_empty: var(--ui_reader_search_empty_en);
     --ui_reader_search_invalid: var(--ui_reader_search_invalid_en);
     --ui_reader_search_timeout: var(--ui_reader_search_timeout_en);

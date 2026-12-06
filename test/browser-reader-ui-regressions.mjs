@@ -130,7 +130,7 @@ await withBrowserTest(async ({ browser, baseURL, productionURL }) => {
         assert.equal(result.text, 'Safe');
         assert.equal(result.align, 'center');
     });
-    await test('cross-page search highlights after navigation and clears every mark', async page => {
+    await test('cross-page search paints the active hit and clears it without rewriting book text', async page => {
         const result = await page.evaluate(async () => {
             const C = await import('/client/src/config/index.js');
             const { reader } = await import('/client/src/modules/reader/reader.js');
@@ -152,21 +152,19 @@ await withBrowserTest(async ({ browser, baseURL, productionURL }) => {
                 }
                 return predicate();
             };
-            const reached = await waitFor(
-                () => (document.querySelector('#line1')?.querySelectorAll('mark').length ?? 0) >= 2,
-                5000,
-            );
-            const element = document.querySelector('#line1'), before = reached ? element.querySelectorAll('mark').length : element?.querySelectorAll('mark').length;
+            const reached = await waitFor(() => CSS.highlights.has('easyreader-search-hit'), 5000);
+            const element = document.querySelector('#line1');
+            const before = reached && [...CSS.highlights.get('easyreader-search-hit')][0].toString();
             search.clearHighlight();
-            const after = element?.querySelectorAll('mark').length;
+            const after = CSS.highlights.has('easyreader-search-hit');
             document.querySelector('.search-txt').value = 'png'; document.querySelector('.search-down').click();
             await waitFor(() => Boolean(element?.querySelector('img')), 5000);
             const src = element?.querySelector('img')?.getAttribute('src');
             search.close();
             return { before, after, src };
         });
-        assert.equal(result.before, 2);
-        assert.equal(result.after, 0);
+        assert.equal(result.before, "Needle");
+        assert.equal(result.after, false);
         assert.equal(result.src, 'data:image/png;base64,aGVsbG8=');
     });
     await test('search cancels runaway regex and remains responsive', async page => {
@@ -183,7 +181,7 @@ await withBrowserTest(async ({ browser, baseURL, productionURL }) => {
             await new Promise(resolve => setTimeout(resolve, 2300));
             search.close();
             clearInterval(heartbeat); window.Worker = OriginalWorker;
-            return { terminated, heartbeats, marks: document.querySelectorAll('mark[data-search-highlight]').length };
+            return { terminated, heartbeats, marks: Number(CSS.highlights.has('easyreader-search-hit')) };
         });
         assert.ok(result.terminated >= 1, 'deadline terminates regex worker');
         assert.ok(result.heartbeats > 20, 'main thread remains responsive');

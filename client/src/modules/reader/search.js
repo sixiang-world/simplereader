@@ -11,6 +11,8 @@
  * @requires client/src/utils/helpers-reader
  */
 
+import { paintSearchHit } from "./search-hit.js";
+import { beginReadingJump } from "./reading-jumps.js";
 import * as CONFIG from "../../config/index.js";
 import { cbReg } from "../../../../shared/core/callback/callback-registry.js";
 import { setHistory } from "../../utils/helpers/reader.js";
@@ -22,8 +24,9 @@ let searchDlg = null;
 /** @type {number} Line number where next search should start */
 let searchStartLine = -1;
 
-/** @type {Element|null} Currently highlighted element */
-let currentHighlight = null;
+// The worker has already computed all offsets for this one matching passage.
+let lastMatch = null;
+let clearPaint = null;
 let activeSearch = null;
 let searchChunks = null;
 let searchQuery = null;
@@ -109,15 +112,16 @@ export const search = {
             cancelSearch();
             search.clearHighlight();
             searchStartLine = -1;
+            lastMatch = null;
             searchQuery = null;
             setSearchStatus(running ? "cancelled" : "");
         }
         input.addEventListener("input", changeQuery);
         searchDlg.querySelector(".search-regex").addEventListener("change", changeQuery);
         input.addEventListener("keydown", (e) => {
-            if (e.key === "Enter") {
+            if (e.key === "Enter" && !e.isComposing) {
                 e.preventDefault();
-                doSearch(true);
+                doSearch(!e.shiftKey);
             }
         });
 
@@ -151,6 +155,7 @@ export const search = {
         if (returnFocus && !returnFocus.hidden) returnFocus.focus({ preventScroll: true });
         returnFocus = null;
         searchStartLine = -1;
+        lastMatch = null;
         searchQuery = null;
         searchChunks = null;
     },
@@ -159,17 +164,8 @@ export const search = {
      * Clear the current search highlight
      */
     clearHighlight() {
-        CONFIG.VARS.EPUB_SESSION?.clearHighlight?.();
-        if (currentHighlight) {
-            for (const mark of currentHighlight.querySelectorAll("mark[data-search-highlight]")) {
-                mark.replaceWith(document.createTextNode(mark.textContent));
-            }
-            for (const img of currentHighlight.querySelectorAll("img[data-search-highlight-image]")) {
-                delete img.dataset.searchHighlightImage;
-            }
-            currentHighlight.normalize();
-            currentHighlight = null;
-        }
+        clearPaint?.();
+        clearPaint = null;
     },
 };
 
@@ -220,6 +216,7 @@ async function doSearch(down = true) {
     const query = JSON.stringify([pattern, useRegex]);
     if (chunks !== searchChunks || query !== searchQuery) {
         searchStartLine = -1;
+        lastMatch = null;
         searchChunks = chunks;
         searchQuery = query;
     }
@@ -277,8 +274,10 @@ async function doSearch(down = true) {
 
     try {
         if (!chunks.length) { setSearchStatus("empty"); return; }
-        worker = new Worker(new URL("./search-worker.js", import.meta.url), { type: "module" });
-        if (useRegex) {
+        const adjacent = lastMatch ? lastMatch.occurrence + step : -1;
+        const cached = Boolean(lastMatch && adjacent >= 0 && adjacent < lastMatch.ranges.length);
+        if (!cached) worker = new Worker(new URL("./search-worker.js", import.meta.url), { type: "module" });
+        if (!cached && useRegex) {
             // Validate once in the Worker, even if no incoming line contains text.
             const checked = await matchBatch([]);
             if (!isCurrent()) return;
@@ -289,7 +288,8 @@ async function doSearch(down = true) {
         let source = chunks;
         let index = originChapter;
         let partial = false;
-        let answer = await scan(chunks, searchStartLine < 0 ? start : searchStartLine + step, limit);
+        let answer = cached ? { result: { lineNumber: searchStartLine, ranges: lastMatch.ranges } } :
+            await scan(chunks, searchStartLine < 0 ? start : searchStartLine + step, limit);
         if (epub) {
             for (let offset = 1; offset < epub.chapters.length && !answer.result && !answer.error && isCurrent(); offset++) {
                 index = (originChapter + step * offset + epub.chapters.length) % epub.chapters.length;
@@ -313,6 +313,8 @@ async function doSearch(down = true) {
         if (answer.error) { setSearchStatus(answer.error); return; }
         if (!answer.result) { setSearchStatus(partial ? "partial" : "empty"); return; }
         const { lineNumber, ranges } = answer.result;
+        const occurrence = cached ? adjacent : down ? 0 : ranges.length - 1;
+        const finishJump = beginReadingJump();
         let matchedLine = lineNumber;
         if (epub && index !== originChapter) {
             // Unbind only the pre-search chapter signal before our intentional
@@ -329,22 +331,24 @@ async function doSearch(down = true) {
                 return;
             }
             matchedLine = landed.line;
-        } else if (epub?.isOriginal) {
-            epub.seekLine(matchedLine);
-        } else {
+        } else if (!epub?.isOriginal) {
             const { reader } = await import("./reader.js");
             if (!isCurrent()) return;
             const page = pageForLine(lineNumber, CONFIG.VARS.PAGE_BREAKS, CONFIG.VARS.TOTAL_PAGES);
             if (page !== CONFIG.VARS.CURRENT_PAGE) reader.gotoPage(page, "top", false);
-            CONFIG.DOM_ELEMENT.GET_LINE(lineNumber)?.scrollIntoView({ behavior: "instant", block: "start" });
+            if (lineNumber !== searchStartLine) CONFIG.DOM_ELEMENT.GET_LINE(lineNumber)?.scrollIntoView({ behavior: "instant", block: "start" });
         }
         if (!stillOpen()) return;
-        if (epub?.isOriginal) epub.highlight(matchedLine,ranges);
-        else highlightLine(matchedLine, ranges, project(CONFIG.VARS.FILE_CONTENT_CHUNKS[matchedLine], template));
-        setHistory(CONFIG.VARS.BOOK_ID, matchedLine);
+        clearPaint = epub?.isOriginal ? epub.highlight(matchedLine, ranges[occurrence]) :
+            highlightLine(matchedLine, ranges[occurrence], project(CONFIG.VARS.FILE_CONTENT_CHUNKS[matchedLine], template));
+        lastMatch = { ranges, occurrence };
         searchStartLine = matchedLine;
         searchChunks = CONFIG.VARS.FILE_CONTENT_CHUNKS;
-        setSearchStatus("");
+        if (!clearPaint) { setSearchStatus("failed"); return; }
+        finishJump();
+        setHistory(CONFIG.VARS.BOOK_ID, matchedLine);
+        if (ranges.length > 1) setSearchStatus("passage_hit", ` ${occurrence + 1}/${ranges.length}`);
+        else setSearchStatus("");
     } catch {
         if (stillOpen()) setSearchStatus("failed");
     } finally {
@@ -356,47 +360,14 @@ async function doSearch(down = true) {
     }
 }
 
-/**
- * Highlight a matched line with <mark> tags
- * @param {number} lineNumber
- * @param {Array<[number, number]>} ranges
- */
-function highlightLine(lineNumber, ranges, projection) {
+// The legacy worker projection appends image descriptions after all text.
+function highlightLine(lineNumber, offsets, projection) {
     const el = CONFIG.DOM_ELEMENT.GET_LINE(lineNumber);
-    if (!el) return;
+    if (!el) return null;
     const images = alternates(el);
-    const visibleText = (el.textContent || "") + images.map(img => " " + img.alt).join("");
-    if (visibleText !== projection) return;
-    currentHighlight = el;
+    if ((el.textContent || "") + images.map(img => " " + img.alt).join("") !== projection) return null;
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     const nodes = [];
     while (walker.nextNode()) nodes.push(walker.currentNode);
-    let position = 0;
-    for (const node of nodes) {
-        const text = node.textContent;
-        const end = position + text.length;
-        const matches = ranges.filter(([start, stop]) => start < end && stop > position);
-        if (matches.length) {
-            const fragment = document.createDocumentFragment();
-            let offset = 0;
-            for (const [start, stop] of matches) {
-                const from = Math.max(start - position, 0);
-                const to = Math.min(stop - position, text.length);
-                fragment.append(document.createTextNode(text.slice(offset, from)));
-                const mark = document.createElement("mark");
-                mark.dataset.searchHighlight = "";
-                mark.textContent = text.slice(from, to);
-                fragment.append(mark);
-                offset = to;
-            }
-            fragment.append(document.createTextNode(text.slice(offset)));
-            node.replaceWith(fragment);
-        }
-        position = end;
-    }
-    for (const img of images) {
-        const end = position + 1 + img.alt.length;
-        if (ranges.some(([start, stop]) => start < end && stop > position + 1)) img.dataset.searchHighlightImage = "";
-        position = end;
-    }
+    return paintSearchHit(document, nodes.concat(images), offsets, true);
 }

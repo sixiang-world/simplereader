@@ -1,3 +1,4 @@
+import { waitForHit } from './helpers/search-hit.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import JSZip from 'jszip';
@@ -106,7 +107,7 @@ async function findText(page, word) {
     const dialog = page.locator('#searchDlg');
     await dialog.locator('input[type=text]').fill(word);
     await dialog.locator('.search-down').click();
-    await page.locator('#content mark').getByText(word, { exact: true }).waitFor();
+    await waitForHit(page, word);
     await page.keyboard.press('Escape');
 }
 async function atPassage(page, target) {
