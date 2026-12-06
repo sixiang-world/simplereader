@@ -208,9 +208,12 @@ await withBrowserTest(async ({ browser, baseURL, productionURL }) => {
 
     const q = await browser.newPage();
     q.setDefaultTimeout(12000);
+    // These resumes deliberately reopen from the shelf. The previous open can
+    // write the recent-book pointer after the chapter is already visible.
+    const legacyURL = baseURL + '/?epub_chapter_mode=true&auto_open_last_book=false';
     try {
         await instrument(q);
-        await boot(q, baseURL + '/?epub_chapter_mode=true');
+        await boot(q, legacyURL);
         const legacy = await q.evaluate(async bytes => {
             const { FileHandler } = await import('/client/src/modules/file/file-handler.js');
             const C = await import('/client/src/config/index.js');
@@ -221,7 +224,7 @@ await withBrowserTest(async ({ browser, baseURL, productionURL }) => {
             localStorage.removeItem('STR-Filename');
             return { id: C.VARS.BOOK_ID, index };
         }, [...await fixture(true)]);
-        await boot(q, baseURL + '/?epub_chapter_mode=true');
+        await boot(q, legacyURL);
         await q.locator(`.bookshelf [data-book-id="${legacy.id}"] .cover-container`).click();
         await q.locator('#content').getByText(second).waitFor();
         const fields = () => q.evaluate(id => {
@@ -239,7 +242,7 @@ await withBrowserTest(async ({ browser, baseURL, productionURL }) => {
         assert.equal(resumed.old, String(legacy.index));
         assert.equal(resumed.position.path, 'OPS/one.xhtml');
         await q.evaluate(() => localStorage.removeItem('STR-Filename'));
-        await boot(q, baseURL + '/?epub_chapter_mode=true');
+        await boot(q, legacyURL);
         await q.locator(`.bookshelf [data-book-id="${legacy.id}"] .cover-container`).click();
         await q.locator('#content').getByText(first).waitFor();
         assert.ok(!(await q.evaluate(() => window.epubReads)).includes('OPS/two.xhtml'), 'legacy conversion happens at most once');
@@ -249,7 +252,7 @@ await withBrowserTest(async ({ browser, baseURL, productionURL }) => {
             clearBookProgress(id);
             localStorage.removeItem('STR-Filename');
         }, legacy.id);
-        await boot(q, baseURL + '/?epub_chapter_mode=true');
+        await boot(q, legacyURL);
         await q.locator(`.bookshelf [data-book-id="${legacy.id}"] .cover-container`).click();
         await q.locator('#content').getByText(first).waitFor();
         assert.ok(!(await q.evaluate(() => window.epubReads)).includes('OPS/two.xhtml'), 'cleared legacy and chapter progress stays cleared');
