@@ -5,6 +5,26 @@ import { withBrowserTest } from './helpers/browser.mjs';
 await withBrowserTest(async ({ browser, baseURL }) => {
     const context = await browser.newContext();
     const page = await context.newPage();
+    // Keep the settings menu's intentionally deferred picker creation pending
+    // until after the empty-profile storage baseline, regardless of CPU speed.
+    await page.addInitScript(() => {
+        if (new URL(location.href).searchParams.get('anonymous_mode') !== 'true') return;
+        const real = window.setTimeout.bind(window);
+        const pending = [];
+        window.releaseSettingsPickersForTest = () => {
+            window.setTimeout = real;
+            for (const run of pending) run();
+            return pending.length;
+        };
+        window.setTimeout = (callback, delay, ...args) => {
+            if (delay === 200 && typeof callback === 'function' &&
+                callback.toString().includes('colorPickerTornDown')) {
+                pending.push(() => callback(...args));
+                return -1;
+            }
+            return real(callback, delay, ...args);
+        };
+    });
     page.setDefaultTimeout(9000);
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
@@ -36,6 +56,18 @@ await withBrowserTest(async ({ browser, baseURL }) => {
             }, { name, body });
         }
         await page.locator('#content').getByText(body, { exact:true }).first().waitFor();
+        if (route === 'choose') {
+            assert.ok(await page.evaluate(() => window.releaseSettingsPickersForTest()) > 0,
+                'a real deferred picker must initialize during anonymous reading');
+            await page.waitForFunction(() => {
+                const inputs = [...document.querySelectorAll('.myColor')];
+                return inputs.length === 6 && inputs.every(input => input._colorPicker);
+            });
+            // Drain the frame in which a synthetic constructor callback used to
+            // write the theme defaults. Compare the full store, not just book keys.
+            await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+            assert.deepEqual(await state(), before, 'picker construction did not write any settings while a private book is open');
+        }
         await page.keyboard.press('Escape');
         await page.locator('#open-reader-files').waitFor({state:'visible'});
         const after = await state();
@@ -43,6 +75,16 @@ await withBrowserTest(async ({ browser, baseURL }) => {
         assert.deepEqual(after.keys, before.keys, 'anonymous single TXT must not leave any persistent localStorage changes');
     }
     await start(false);
+    const color = page.locator('#setting_light_mainColor_active');
+    await page.waitForFunction(() => Boolean(document.getElementById('setting_light_mainColor_active')._colorPicker));
+    await page.locator('#setting-btn').click();
+    await page.locator('#setting-tab-theme').click();
+    await color.click();
+    const picker = page.locator('.color-picker input[name="value"]');
+    await picker.fill('#123456');
+    await picker.press('Tab');
+    await page.waitForFunction(() => localStorage.getItem('light_mainColor_active') === '#123456');
+    await page.locator('#settings-close').click();
     const chooser = page.waitForEvent('filechooser');
     await page.locator('#open-reader-files').click();
     await (await chooser).setFiles([

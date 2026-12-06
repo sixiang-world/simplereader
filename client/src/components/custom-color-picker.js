@@ -108,8 +108,10 @@ class CustomColorPicker {
                     isTargetColorInput && observerCallback();
                 },
 
-                // Called when color input changes
+                // The library emits onInput synchronously during construction.
+                // That is not a user's edit: do not persist default/preset colors.
                 onInput: (c) => {
+                    if (!record.cPicker || this._destroyed) return;
                     colorInput.value = c;
                     colorInput.style.setProperty("--color", c);
                     requestAnimationFrame(() => {
@@ -119,7 +121,7 @@ class CustomColorPicker {
                 },
 
                 onChange: () => {
-                    if (this._destroyed) return;
+                    if (!record.cPicker || this._destroyed) return;
                     this.callbackOnChange();
                 },
             });
