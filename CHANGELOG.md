@@ -11,6 +11,8 @@ All notable changes to this project will be documented in this file.
 - 切换明暗主题不会重新套用链接的初始设置，避免覆盖本页已经编辑或导入的选项。
 - 手动切换界面中英文时同步更新网页语言，让读屏使用对应语言。
 - 书架详情会保持在窗口内。长文件名可滚动读全，键盘可以关闭并回到原按钮，触屏也有可点的关闭按钮。
+- 在窄窗口放大系统文字或改变窗口大小时，书架仍可见，书卡会重新排列，不用刷新才能恢复。
+- 复制分享链接失败时不再显示上次的「已复制」。链接会保留并被选中，方便手动复制。
 
 **English**
 
@@ -19,6 +21,8 @@ All notable changes to this project will be documented in this file.
 - Switching between light and dark no longer reapplies settings from the original link over settings you edited or imported on the current page.
 - Changing the interface language also updates the page language so screen readers can use the chosen language.
 - Book details stay within the visible window. Scroll to read a long filename, close with the keyboard and return to its button, or tap the on-screen close control.
+- The bookshelf remains visible and rearranges its cards when text is enlarged or a narrow window is resized, without requiring a refresh.
+- When copying a share link fails, the previous success message is cleared and the link stays available and selected for manual copying.
 
 ## [2.9.2] — 2026-12-06
 
