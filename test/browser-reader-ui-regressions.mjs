@@ -15,6 +15,12 @@ await withBrowserTest(async ({ browser, baseURL, productionURL }) => {
             await page.goto(baseURL, { waitUntil: "domcontentloaded" });
             await page.waitForFunction(() => typeof HyperList !== 'undefined' &&
                 document.querySelector("#dropzone-text")?.classList.contains("dropzone-text-text"), null, { timeout: 15000 });
+            // Version data is loaded asynchronously and may open a modal
+            // after the drop zone is ready. Let the real welcome flow settle.
+            await page.evaluate(() => window.fetchVersionDataPromise);
+            const changelog = page.locator('.changelog-popup');
+            if (await changelog.isVisible()) await changelog.locator('.swal2-confirm').click();
+            await changelog.waitFor({ state: 'hidden' });
             assert.deepEqual(errors, [], "reader fixture startup must complete without uncaught errors");
             await run(page, errors);
             console.log(`✓ ${name}`);
@@ -135,10 +141,14 @@ await withBrowserTest(async ({ browser, baseURL, productionURL }) => {
             const C = await import('/client/src/config/index.js');
             const { reader } = await import('/client/src/modules/reader/reader.js');
             const { search } = await import('/client/src/modules/reader/search.js');
+            const { showContent } = await import('/client/src/utils/helpers/ui.js');
             C.VARS.FILE_CONTENT_CHUNKS = [{ type: 'paragraph', content: 'First', lineNumber: 0 }, { type: 'paragraph', source: 'epub', content: 'Needle <em>needle</em><img src="data:image/png;base64,aGVsbG8=">', lineNumber: 1 }];
             C.VARS.PAGE_BREAKS = [0, 1]; C.VARS.TOTAL_PAGES = 2; C.VARS.CURRENT_PAGE = 1;
             C.VARS.ALL_TITLES = [['Chapter', 0, 'Chapter', false]]; C.VARS.ALL_TITLES_IND = { 0: 0 };
             reader.showCurrentPageContent();
+            // A seeded book skips FileHandler's reveal step. Search correctly
+            // ignores hidden content, so explicitly reveal our fixture.
+            showContent(true);
             search.showDialog(); document.querySelector('.search-txt').value = 'needle'; document.querySelector('.search-down').click();
             // Wait deterministically for the cross-page navigation + highlight:
             // the search worker round trip varies by machine/Chrome version
