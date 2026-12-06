@@ -24,6 +24,7 @@ import { assertReaderFullProgress } from './helpers/reader-full-progress.mjs';
 import { assertReaderKeyboardSearch } from './helpers/reader-keyboard-search.mjs';
 import { assertSettingsLanguageKeyboard } from './helpers/settings-language-keyboard.mjs';
 import { assertBookInfoViewport } from './helpers/bookshelf-info-viewport.mjs';
+import { assertBookshelfTextScale } from './helpers/bookshelf-text-scale.mjs';
 
 const executablePath = process.env.FIREFOX_EXECUTABLE_PATH || firefox.executablePath();
 if (!executablePath || !existsSync(executablePath)) {
@@ -101,6 +102,7 @@ try {
     await assertReaderFullProgress({ browser, baseURL });
     await assertReaderKeyboardSearch({ browser, baseURL });
     await assertBookInfoViewport({ browser, baseURL });
+    await assertBookshelfTextScale({ browser, baseURL });
     await assertSettingsLanguageKeyboard({ browser, baseURL });
     console.log('Firefox Web smoke passed: boot, TXT import, TOC, reading progress, search and accessible settings keyboard');
 } finally {

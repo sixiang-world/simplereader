@@ -870,7 +870,8 @@ export const bookshelf = {
             const availableWidth = booklistRect.width;
 
             // Calculate the maximum number of books per row
-            const maxBooksPerRow = Math.floor(availableWidth / bookTotalWidth);
+            if (availableWidth <= 0 || bookTotalWidth <= 0) return;
+            const maxBooksPerRow = Math.max(1, Math.floor(availableWidth / bookTotalWidth));
 
             // Calculate the center offset when the row is full
             const totalRowWidth = bookTotalWidth * maxBooksPerRow - (bookMarginLeft + bookMarginRight);
@@ -1462,15 +1463,19 @@ export const bookshelf = {
             });
 
             $(".booklist").on("contentchange", async (e) => {
-                // set bookshelf height
                 const element = e.target;
+                const bookCount = element.childElementCount;
+                const availableWidth = element.clientWidth;
+                // A hidden reading shelf has no measurable width. Do not treat it as
+                // empty or change its visibility; show() will lay it out when needed.
+                if (bookCount > 0 && availableWidth === 0) return;
                 const firstCard = $(element.firstElementChild);
                 const bookWidth = firstCard.outerWidth(true);
                 const bookHeight = firstCard.outerHeight(true);
                 const windowHeight = $(CONFIG.DOM_ELEMENT.DROPZONE).outerHeight(true);
                 const windowWidth = $(CONFIG.DOM_ELEMENT.DROPZONE).outerWidth(true);
-                let numBookshelfRows = Math.ceil(element.childElementCount / Math.floor(element.offsetWidth / bookWidth));
-                numBookshelfRows = isFinite(numBookshelfRows) ? numBookshelfRows : 0;
+                const columns = bookWidth > 0 ? Math.max(1, Math.floor(availableWidth / bookWidth)) : 1;
+                const numBookshelfRows = Math.ceil(bookCount / columns);
 
                 // Define transition
                 const transition = "none";

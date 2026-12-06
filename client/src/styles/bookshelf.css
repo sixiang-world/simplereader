@@ -70,15 +70,18 @@
     right: 0;
 }
 .bookshelf .book {
+    --book-card-margin-inline: 3em;
     display: inline-grid;
     grid-template-rows: max-content 1fr;
+    grid-template-columns: minmax(0, 1fr);
     font-family: var(--fontFamily_ui);
     font-size: 1.2rem;
     width: var(--ui_bookCoverWidth);
+    /* Keep enlarged cards within the list, with space for focus and shadow. */
+    max-width: max(0px, calc(100% - var(--book-card-margin-inline) - var(--book-card-margin-inline)));
     height: var(--ui_bookContainerHeight);
     color: var(--fontColor);
-    /* margin: 2.5vw; */
-    margin: 3em;
+    margin: 3em var(--book-card-margin-inline);
     overflow: visible;
 }
 /* .bookshelf .book:hover > .info-container .dot-menu__label {
@@ -86,7 +89,7 @@
 } */
 .bookshelf .book .cover-container {
     position: relative;
-    width: var(--ui_bookCoverWidth);
+    width: 100%;
     height: var(--ui_bookCoverHeight);
     font-family: var(--fontFamily_ui);
     text-align: left;
@@ -106,7 +109,7 @@
     content: "";
     position: absolute;
     top: 0;
-    width: var(--ui_bookCoverWidth);
+    width: 100%;
     height: var(--ui_bookCoverHeight);
     background-repeat: no-repeat;
     background-image: linear-gradient(
@@ -135,7 +138,7 @@
 .bookshelf .book .cover-container .cover-canvas {
     position: absolute;
     overflow: hidden;
-    width: var(--ui_bookCoverWidth);
+    width: 100%;
     height: var(--ui_bookCoverHeight);
     border-radius: 3px 5px 5px 3px;
 }
@@ -591,7 +594,10 @@
     .bookshelf .booklist,
     .booklist-filter-bar { margin-inline: .75rem; }
     .booklist-filter-bar { padding-block: .5rem; }
-    .bookshelf .book { margin: 1.2rem .5rem; }
+    .bookshelf .book {
+        --book-card-margin-inline: .5rem;
+        margin-block: 1.2rem;
+    }
 }
 
 .bookshelf .book[hidden] {
